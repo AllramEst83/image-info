@@ -131,6 +131,10 @@ Future<ImageReport> _analyze(String path, String name) async {
     warnings: ex.warnings,
     psdDepth: psdDepth,
     psdMode: psdMode,
+    bitDepth: ex.bitDepth,
+    hasAlpha: ex.hasAlpha,
+    colorModel: ex.colorModel,
+    frames: ex.frames,
   );
 }
 

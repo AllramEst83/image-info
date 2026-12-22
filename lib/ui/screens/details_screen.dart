@@ -8,6 +8,7 @@ import '../../metadata/metadata_service.dart';
 import '../../metadata/model.dart';
 import '../../settings/settings.dart';
 import '../widgets/entry_text.dart';
+import 'convert_tab.dart';
 import 'layers_tab.dart';
 import 'metadata_tab.dart';
 import 'overview_tab.dart';
@@ -90,6 +91,7 @@ class _Loaded extends ConsumerWidget {
       (l.tabMetadata, MetadataTab(report: report)),
       if (hasLayers) (l.tabLayers, LayersTab(report: report)),
       if (canPrint) (l.tabPrint, PrintTab(report: report)),
+      (l.tabConvert, ConvertTab(report: report)),
     ];
     return DefaultTabController(
       length: tabs.length,

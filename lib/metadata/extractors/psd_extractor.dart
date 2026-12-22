@@ -89,6 +89,13 @@ Future<PsdResult> parsePsd(Uint8List b) async {
   final mode = r.u16();
   out.width = width;
   out.height = height;
+  out.bitDepth = depth;
+  out.colorModel = switch (mode) {
+    1 => ColorModel.gray,
+    3 => ColorModel.rgb,
+    4 => ColorModel.cmyk,
+    _ => ColorModel.other,
+  };
 
   final image = out.group(GroupId.image);
   image.add('bit_depth', '$depth');
@@ -192,6 +199,7 @@ Future<PsdResult> parsePsd(Uint8List b) async {
     }
   }
 
+  out.hasAlpha = mergedAlpha && channels > (mode == 1 ? 1 : mode == 4 ? 4 : 3);
   Uint8List? preview;
   try {
     preview = _composite(b, lmEnd, width, height, channels, depth, mode, mergedAlpha);

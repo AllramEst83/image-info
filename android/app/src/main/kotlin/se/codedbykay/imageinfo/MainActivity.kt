@@ -1,7 +1,11 @@
 package se.codedbykay.imageinfo
 
 import android.content.Intent
+import android.content.ContentValues
 import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import android.util.Log
 import android.provider.OpenableColumns
 import io.flutter.embedding.android.FlutterActivity
@@ -29,7 +33,53 @@ class MainActivity : FlutterActivity() {
                 result.notImplemented()
             }
         }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "imageinfo/files").setMethodCallHandler { call, result ->
+            if (call.method == "saveImage") {
+                saveImage(
+                    call.argument<String>("path")!!,
+                    call.argument<String>("name")!!,
+                    call.argument<String>("mime")!!,
+                    result,
+                )
+            } else {
+                result.notImplemented()
+            }
+        }
         handleIntent(intent)
+    }
+
+    /// Copies a converted file into Pictures/Image Info (or Downloads/Image Info for
+    /// types the gallery doesn't index, like PSD) using MediaStore. No permission needed on Android 10+.
+    private fun saveImage(path: String, name: String, mime: String, result: MethodChannel.Result) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            result.error("unsupported", "Saving needs Android 10 or newer", null)
+            return
+        }
+        thread {
+            try {
+                val gallery = mime != "image/vnd.adobe.photoshop"
+                val collection = if (gallery) MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                else MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                val folder = (if (gallery) Environment.DIRECTORY_PICTURES else Environment.DIRECTORY_DOWNLOADS) + "/Image Info"
+                val values = ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                    put(MediaStore.MediaColumns.MIME_TYPE, mime)
+                    put(MediaStore.MediaColumns.RELATIVE_PATH, folder)
+                    put(MediaStore.MediaColumns.IS_PENDING, 1)
+                }
+                val uri = contentResolver.insert(collection, values)
+                    ?: throw IllegalStateException("insert failed")
+                contentResolver.openOutputStream(uri)!!.use { out ->
+                    File(path).inputStream().use { it.copyTo(out) }
+                }
+                val done = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
+                contentResolver.update(uri, done, null, null)
+                runOnUiThread { result.success(mapOf("uri" to uri.toString(), "location" to folder)) }
+            } catch (e: Exception) {
+                Log.w("ImageInfo", "saveImage failed", e)
+                runOnUiThread { result.error("failed", e.message, null) }
+            }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {

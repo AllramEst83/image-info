@@ -86,6 +86,9 @@ Extraction extractGif(Uint8List b) {
     }
   } catch (_) {}
 
+  out.bitDepth = 8;
+  out.hasAlpha = alpha;
+  out.frames = frames < 1 ? 1 : frames;
   image.add('alpha', alpha ? 'true' : 'false', kind: EntryKind.bool);
   if (frames > 1) {
     anim.add('frames', '$frames');
@@ -117,6 +120,8 @@ Extraction extractBmp(Uint8List b) {
     final xp = r.i32();
     final yp = r.i32();
     final colors = r.u32();
+    out.bitDepth = 8;
+    out.hasAlpha = bpp == 32;
     image.add('bit_depth', '$bpp');
     const names = {0: 'None', 1: 'RLE 8-bit', 2: 'RLE 4-bit', 3: 'Bit fields', 4: 'JPEG', 5: 'PNG', 6: 'Bit fields (alpha)'};
     image.add('compression', names[comp] ?? '$comp');
@@ -155,12 +160,14 @@ Future<Extraction> extractWebp(Uint8List b) async {
           final bits = c.u32();
           out.width ??= (bits & 0x3FFF) + 1;
           out.height ??= ((bits >> 14) & 0x3FFF) + 1;
+          out.hasAlpha = (bits >> 28) & 1 == 1;
           image.add('alpha', (bits >> 28) & 1 == 1 ? 'true' : 'false', kind: EntryKind.bool);
         case 'VP8X':
           final flags = c.u8();
           c.skip(3);
           out.width = (c.u8() | (c.u8() << 8) | (c.u8() << 16)) + 1;
           out.height = (c.u8() | (c.u8() << 8) | (c.u8() << 16)) + 1;
+          out.hasAlpha = flags & 0x10 != 0;
           image.add('alpha', flags & 0x10 != 0 ? 'true' : 'false', kind: EntryKind.bool);
           image.add('animated', flags & 0x02 != 0 ? 'true' : 'false', kind: EntryKind.bool);
         case 'ANIM':
@@ -181,7 +188,11 @@ Future<Extraction> extractWebp(Uint8List b) async {
     } catch (_) {}
     r.pos = start + size + (size & 1);
   }
-  if (frames > 0) anim.add('frames', '$frames');
+  out.bitDepth = 8;
+  if (frames > 0) {
+    out.frames = frames;
+    anim.add('frames', '$frames');
+  }
   return out;
 }
 
@@ -204,6 +215,7 @@ Future<Extraction> extractHeic(Uint8List b) async {
     out.width = bw;
     out.height = bh;
   }
+  out.bitDepth = 8;
   out.group(GroupId.image).add('compression', 'HEVC / HEIF');
   await extractExif(b, out);
   return out;

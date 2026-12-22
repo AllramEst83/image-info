@@ -123,7 +123,8 @@ class OverviewTab extends ConsumerWidget {
                 label: Text(l.viewPrintSizes),
                 onPressed: () {
                   final c = DefaultTabController.of(context);
-                  c.animateTo(c.length - 1);
+                  // Print is the tab just before Convert (the last one).
+                  c.animateTo(c.length - 2);
                 },
               ),
             ]),

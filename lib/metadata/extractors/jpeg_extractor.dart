@@ -44,6 +44,8 @@ Future<Extraction> extractJpeg(Uint8List b) async {
       out.width = r.u16();
       final n = r.u8();
       final progressive = const {0xC2, 0xC6, 0xCA, 0xCE}.contains(marker);
+      out.bitDepth = precision;
+      out.colorModel = n == 1 ? ColorModel.gray : (n == 4 ? ColorModel.cmyk : ColorModel.rgb);
       image.add('bit_depth', '$precision');
       image.add('channels', '$n');
       image.add('color_mode', switch (n) { 1 => 'Grayscale', 3 => 'YCbCr', 4 => 'CMYK / YCCK', _ => '$n components' });

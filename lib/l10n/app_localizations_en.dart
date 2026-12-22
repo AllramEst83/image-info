@@ -303,6 +303,118 @@ class AppLocalizationsEn extends AppLocalizations {
       'The app follows your system language. You can change it per app in Android settings.';
 
   @override
+  String get tabConvert => 'Convert';
+
+  @override
+  String get convTitle => 'Convert to';
+
+  @override
+  String get convIntro =>
+      'Only lossless conversions are offered. After converting, the new file is decoded again and compared pixel by pixel with the original.';
+
+  @override
+  String get convLossless => 'Lossless';
+
+  @override
+  String get convLosslessNotes => 'Lossless, see notes';
+
+  @override
+  String get reasonSame => 'This is already the format of the original file.';
+
+  @override
+  String get reasonLossy =>
+      'A lossy format: a lossless conversion is not possible.';
+
+  @override
+  String get reasonCmyk =>
+      'CMYK images cannot be converted without changing their colors.';
+
+  @override
+  String get reasonColorModel => 'This color mode is not supported.';
+
+  @override
+  String get reasonAnimated =>
+      'Animated and multi-page files are not supported yet.';
+
+  @override
+  String get reasonDepthTooHigh =>
+      '16-bit images keep their precision only as PNG, TIFF or PSD.';
+
+  @override
+  String get reasonUnsupportedDepth => 'This bit depth is not supported.';
+
+  @override
+  String get noteFlattened =>
+      'Layers are flattened: the result contains the merged image only.';
+
+  @override
+  String get noteGifPalette =>
+      'Only possible if the image has 256 colors or fewer and no partly transparent pixels.';
+
+  @override
+  String get noteBmpAlpha => 'Transparency is stored, but some apps ignore it.';
+
+  @override
+  String get noteDpiLost =>
+      'This format cannot store the resolution (DPI) setting.';
+
+  @override
+  String get noteIccLost =>
+      'This format cannot store the embedded color profile.';
+
+  @override
+  String get noteMetaOther =>
+      'Camera (EXIF), XMP and text metadata are not copied.';
+
+  @override
+  String get convertAction => 'Convert';
+
+  @override
+  String get converting => 'Converting and verifying…';
+
+  @override
+  String get convDone => 'Converted';
+
+  @override
+  String get convVerified =>
+      'Verified: the new file has exactly the same pixels as the original.';
+
+  @override
+  String get convSave => 'Save to Pictures';
+
+  @override
+  String get convShare => 'Share';
+
+  @override
+  String get convInspect => 'Inspect result';
+
+  @override
+  String get convSaveFailed => 'Could not save the file.';
+
+  @override
+  String get convErrFailed => 'The conversion failed.';
+
+  @override
+  String get convErrVerify =>
+      'The new file did not match the original, so it was discarded.';
+
+  @override
+  String get convErrTooManyColors =>
+      'This image has more than 256 colors, so it cannot be a GIF without losing quality.';
+
+  @override
+  String get convErrSemiAlpha =>
+      'GIF only supports fully transparent or fully opaque pixels.';
+
+  @override
+  String get convErrBe16 =>
+      'Big-endian 16-bit TIFF files are not supported yet.';
+
+  @override
+  String get convErrPsd =>
+      'This PSD variant cannot be converted (for example indexed color, or no merged image).';
+
+  @override
   String get openLanguageSettings => 'Open Android language settings';
 
   @override
@@ -365,6 +477,16 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String thresholdLabel(String rating, int dpi) {
     return '$rating: $dpi DPI and up';
+  }
+
+  @override
+  String convResultLine(String name, String size, String seconds) {
+    return '$name · $size · $seconds s';
+  }
+
+  @override
+  String convSavedTo(String location) {
+    return 'Saved to $location';
   }
 
   @override

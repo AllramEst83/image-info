@@ -2,6 +2,8 @@ import 'dart:typed_data';
 
 import '../core/format_detector.dart';
 
+enum ColorModel { rgb, gray, cmyk, other }
+
 enum GroupId { file, image, resolution, color, camera, location, authoring, text, animation, advanced }
 
 enum EntryKind { text, bool, bytes, dateTime, mono }
@@ -99,6 +101,10 @@ class ImageReport {
     this.warnings = const [],
     this.psdDepth,
     this.psdMode,
+    this.bitDepth,
+    this.hasAlpha = false,
+    this.colorModel = ColorModel.rgb,
+    this.frames = 1,
   });
 
   final String path;
@@ -115,6 +121,10 @@ class ImageReport {
   final List<String> warnings;
   final int? psdDepth;
   final int? psdMode;
+  final int? bitDepth;
+  final bool hasAlpha;
+  final ColorModel colorModel;
+  final int frames;
 
   bool get hasLayers => layers.isNotEmpty;
   int get layerCount => layers.fold(0, (n, l) => n + l.totalCount);
@@ -128,6 +138,12 @@ class Extraction {
   double? dpiX, dpiY;
   final List<String> warnings = [];
 
+  /// Facts the converter needs to decide which targets are possible.
+  int? bitDepth;
+  bool hasAlpha = false;
+  ColorModel colorModel = ColorModel.rgb;
+  int frames = 1;
+
   MetadataGroup group(GroupId id) => groups.putIfAbsent(id, () => MetadataGroup(id));
 
   void merge(Extraction o) {
@@ -139,6 +155,9 @@ class Extraction {
         }
       }
     }
+    bitDepth ??= o.bitDepth;
+    hasAlpha = hasAlpha || o.hasAlpha;
+    frames = frames > o.frames ? frames : o.frames;
     width ??= o.width;
     height ??= o.height;
     dpiX ??= o.dpiX;

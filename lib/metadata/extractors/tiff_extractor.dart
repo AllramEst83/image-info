@@ -126,6 +126,15 @@ Future<Extraction> extractTiff(Uint8List b) async {
       final photo = one(262)?.toInt();
       final extra = entries[338] == null ? <num>[] : numbers(entries[338]!);
       final sf = one(339)?.toInt() ?? 1;
+      out.bitDepth = bits.isEmpty ? 8 : bits.reduce((a, b) => a > b ? a : b).toInt();
+      out.hasAlpha = extra.any((v) => v == 1 || v == 2);
+      out.colorModel = switch (photo) {
+        0 || 1 => ColorModel.gray,
+        2 || 3 || 6 => ColorModel.rgb,
+        5 => ColorModel.cmyk,
+        _ => ColorModel.other,
+      };
+      if (sf == 3) out.bitDepth = 32; // floating point: not convertible
       image.add('bit_depth', bits.isEmpty ? null : bits.toSet().length == 1 ? '${bits.first}' : bits.join('+'));
       image.add('channels', '$spp');
       image.add('color_mode', _photometric[photo] ?? photo);
@@ -170,6 +179,7 @@ Future<Extraction> extractTiff(Uint8List b) async {
   }
 
   if (pageCount > 1) {
+    out.frames = pageCount;
     image.add('pages', '$pageCount');
     final a = out.group(GroupId.animation);
     for (var i = 0; i < pages.length; i++) {

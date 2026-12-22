@@ -655,6 +655,198 @@ abstract class AppLocalizations {
   /// **'The app follows your system language. You can change it per app in Android settings.'**
   String get languageHelp;
 
+  /// No description provided for @tabConvert.
+  ///
+  /// In en, this message translates to:
+  /// **'Convert'**
+  String get tabConvert;
+
+  /// No description provided for @convTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Convert to'**
+  String get convTitle;
+
+  /// No description provided for @convIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Only lossless conversions are offered. After converting, the new file is decoded again and compared pixel by pixel with the original.'**
+  String get convIntro;
+
+  /// No description provided for @convLossless.
+  ///
+  /// In en, this message translates to:
+  /// **'Lossless'**
+  String get convLossless;
+
+  /// No description provided for @convLosslessNotes.
+  ///
+  /// In en, this message translates to:
+  /// **'Lossless, see notes'**
+  String get convLosslessNotes;
+
+  /// No description provided for @reasonSame.
+  ///
+  /// In en, this message translates to:
+  /// **'This is already the format of the original file.'**
+  String get reasonSame;
+
+  /// No description provided for @reasonLossy.
+  ///
+  /// In en, this message translates to:
+  /// **'A lossy format: a lossless conversion is not possible.'**
+  String get reasonLossy;
+
+  /// No description provided for @reasonCmyk.
+  ///
+  /// In en, this message translates to:
+  /// **'CMYK images cannot be converted without changing their colors.'**
+  String get reasonCmyk;
+
+  /// No description provided for @reasonColorModel.
+  ///
+  /// In en, this message translates to:
+  /// **'This color mode is not supported.'**
+  String get reasonColorModel;
+
+  /// No description provided for @reasonAnimated.
+  ///
+  /// In en, this message translates to:
+  /// **'Animated and multi-page files are not supported yet.'**
+  String get reasonAnimated;
+
+  /// No description provided for @reasonDepthTooHigh.
+  ///
+  /// In en, this message translates to:
+  /// **'16-bit images keep their precision only as PNG, TIFF or PSD.'**
+  String get reasonDepthTooHigh;
+
+  /// No description provided for @reasonUnsupportedDepth.
+  ///
+  /// In en, this message translates to:
+  /// **'This bit depth is not supported.'**
+  String get reasonUnsupportedDepth;
+
+  /// No description provided for @noteFlattened.
+  ///
+  /// In en, this message translates to:
+  /// **'Layers are flattened: the result contains the merged image only.'**
+  String get noteFlattened;
+
+  /// No description provided for @noteGifPalette.
+  ///
+  /// In en, this message translates to:
+  /// **'Only possible if the image has 256 colors or fewer and no partly transparent pixels.'**
+  String get noteGifPalette;
+
+  /// No description provided for @noteBmpAlpha.
+  ///
+  /// In en, this message translates to:
+  /// **'Transparency is stored, but some apps ignore it.'**
+  String get noteBmpAlpha;
+
+  /// No description provided for @noteDpiLost.
+  ///
+  /// In en, this message translates to:
+  /// **'This format cannot store the resolution (DPI) setting.'**
+  String get noteDpiLost;
+
+  /// No description provided for @noteIccLost.
+  ///
+  /// In en, this message translates to:
+  /// **'This format cannot store the embedded color profile.'**
+  String get noteIccLost;
+
+  /// No description provided for @noteMetaOther.
+  ///
+  /// In en, this message translates to:
+  /// **'Camera (EXIF), XMP and text metadata are not copied.'**
+  String get noteMetaOther;
+
+  /// No description provided for @convertAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Convert'**
+  String get convertAction;
+
+  /// No description provided for @converting.
+  ///
+  /// In en, this message translates to:
+  /// **'Converting and verifying…'**
+  String get converting;
+
+  /// No description provided for @convDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Converted'**
+  String get convDone;
+
+  /// No description provided for @convVerified.
+  ///
+  /// In en, this message translates to:
+  /// **'Verified: the new file has exactly the same pixels as the original.'**
+  String get convVerified;
+
+  /// No description provided for @convSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save to Pictures'**
+  String get convSave;
+
+  /// No description provided for @convShare.
+  ///
+  /// In en, this message translates to:
+  /// **'Share'**
+  String get convShare;
+
+  /// No description provided for @convInspect.
+  ///
+  /// In en, this message translates to:
+  /// **'Inspect result'**
+  String get convInspect;
+
+  /// No description provided for @convSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save the file.'**
+  String get convSaveFailed;
+
+  /// No description provided for @convErrFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The conversion failed.'**
+  String get convErrFailed;
+
+  /// No description provided for @convErrVerify.
+  ///
+  /// In en, this message translates to:
+  /// **'The new file did not match the original, so it was discarded.'**
+  String get convErrVerify;
+
+  /// No description provided for @convErrTooManyColors.
+  ///
+  /// In en, this message translates to:
+  /// **'This image has more than 256 colors, so it cannot be a GIF without losing quality.'**
+  String get convErrTooManyColors;
+
+  /// No description provided for @convErrSemiAlpha.
+  ///
+  /// In en, this message translates to:
+  /// **'GIF only supports fully transparent or fully opaque pixels.'**
+  String get convErrSemiAlpha;
+
+  /// No description provided for @convErrBe16.
+  ///
+  /// In en, this message translates to:
+  /// **'Big-endian 16-bit TIFF files are not supported yet.'**
+  String get convErrBe16;
+
+  /// No description provided for @convErrPsd.
+  ///
+  /// In en, this message translates to:
+  /// **'This PSD variant cannot be converted (for example indexed color, or no merged image).'**
+  String get convErrPsd;
+
   /// No description provided for @openLanguageSettings.
   ///
   /// In en, this message translates to:
@@ -720,6 +912,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{rating}: {dpi} DPI and up'**
   String thresholdLabel(String rating, int dpi);
+
+  /// No description provided for @convResultLine.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} · {size} · {seconds} s'**
+  String convResultLine(String name, String size, String seconds);
+
+  /// No description provided for @convSavedTo.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved to {location}'**
+  String convSavedTo(String location);
 
   /// No description provided for @moreItems.
   ///

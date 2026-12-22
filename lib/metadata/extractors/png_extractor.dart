@@ -72,6 +72,9 @@ Future<Extraction> extractPng(Uint8List b) async {
           colorType = c.u8();
           c.skip(2);
           final interlace = c.u8();
+          out.bitDepth = depth;
+          out.hasAlpha = colorType == 4 || colorType == 6;
+          out.colorModel = (colorType == 0 || colorType == 4) ? ColorModel.gray : ColorModel.rgb;
           image.add('bit_depth', '$depth');
           image.add('color_mode', types[colorType] ?? '$colorType');
           image.add('channels', '${channelsFor[colorType] ?? '?'}');
@@ -128,7 +131,11 @@ Future<Extraction> extractPng(Uint8List b) async {
           out.group(GroupId.authoring).add('modified', dt.toIso8601String(), kind: EntryKind.dateTime);
         case 'eXIf':
           await extractExif(body, out);
+        case 'tRNS':
+          out.hasAlpha = true;
         case 'acTL':
+          out.frames = c.u32();
+          c.pos = 0;
           anim.add('frames', '${c.u32()}');
           final plays = c.u32();
           anim.add('loops', plays == 0 ? 'infinite' : '$plays');
