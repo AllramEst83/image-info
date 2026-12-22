@@ -1,0 +1,53 @@
+# Image Info
+
+Android app (Flutter) that shows all the metadata of an image in grouped, readable cards,
+PSD layer trees with thumbnails, and which print sizes the image is good (or not good) for.
+
+- Package: `se.codedbykay.imageinfo` (Android only)
+- Formats: PNG, TIFF, PSD, JPEG, WebP, GIF, BMP; HEIC (metadata only)
+- Not supported: PSB, KRA, ORA
+- Fully offline: no INTERNET permission, nothing is uploaded
+
+## Features
+- **Overview**: preview, key facts, largest "good" print size
+- **Metadata**: grouped cards (File, Image, Resolution, Color, Camera, Location, Authoring, Text, Animation, Advanced raw tags); long-press a row to copy; share the report as text
+- **Layers** (PSD): group tree, per-layer thumbnails, blend mode, opacity, visibility, bounds
+- **Print**: effective DPI and rating per paper size (ISO, US, photo), fill/fit modes, custom size
+- **Settings**: units, DPI thresholds, paper sets, theme/dynamic color, raw tags, recent files
+- Opens files from the picker or via "Open with" / Share from other apps
+
+## Develop
+Requires Flutter 3.50+ and the Android SDK (NDK 28.2.13676358, which Gradle needs).
+```
+flutter pub get
+flutter gen-l10n          # after changing strings
+flutter analyze
+flutter test
+flutter run
+flutter build apk --debug
+```
+This Flutter version uses `package:material_ui/material_ui.dart` instead of the deprecated `flutter/material.dart`.
+
+## Layout
+```
+lib/core/       byte reader, format detection (magic bytes)
+lib/metadata/   model, metadata_service (runs in an isolate), extractors/ per format
+lib/print/      paper sizes and DPI/rating math
+lib/settings/   settings + Riverpod controller (SharedPreferences)
+lib/recents/    recent files
+lib/platform/   MethodChannel for incoming Android intents
+lib/ui/         screens/ (home, details tabs, settings) and widgets/
+android/.../MainActivity.kt   VIEW/SEND intent handling, copies content:// URIs to cache
+tool/           gen_l10n.py (ARB generator), make_samples.dart (sample files)
+test/           parser tests with synthetic PNG/TIFF/JPEG/PSD, print math
+```
+
+## Strings / languages
+`lib/l10n/app_en.arb` and `lib/l10n/labels.dart` are **generated** by `tool/gen_l10n.py`.
+Edit the tables there, then run `python tool/gen_l10n.py && flutter gen-l10n`.
+To add a language: add `lib/l10n/app_xx.arb` (translating the generated English keys) and add the
+locale to `android/app/src/main/res/xml/locales_config.xml`.
+
+## Sample files
+`dart run tool/make_samples.dart <outDir>` writes a synthetic PNG/TIFF/PSD for manual testing.
+To push to an emulator from Git Bash use `MSYS_NO_PATHCONV=1 adb push ... /sdcard/Download/`.

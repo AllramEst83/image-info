@@ -1,0 +1,92 @@
+"""Generates lib/l10n/app_en.arb and lib/l10n/labels.dart from one table.
+Run: python tool/gen_l10n.py   (then `flutter gen-l10n`)."""
+import json
+
+labels = {
+ 'file_name':'File name','format':'Format','mime':'MIME type','file_size':'File size','file_modified':'Modified',
+ 'dimensions':'Dimensions','megapixels':'Megapixels','aspect':'Aspect ratio','bit_depth':'Bit depth','channels':'Channels',
+ 'color_mode':'Color mode','alpha':'Transparency','compression':'Compression','interlace':'Interlacing / scan',
+ 'subsampling':'Chroma subsampling','palette':'Palette colors','version':'Version','planar':'Planar layout',
+ 'layout':'Data layout','predictor':'Predictor','sample_format':'Sample format','pages':'Pages','orientation':'Orientation',
+ 'layers':'Layers','groups':'Groups','animated':'Animated','row_order':'Row order',
+ 'dpi':'Embedded resolution','print_size':'Size at embedded resolution',
+ 'icc_name':'ICC profile','icc_version':'Profile version','icc_class':'Profile class','icc_space':'Profile color space',
+ 'icc_pcs':'Connection space','icc_copyright':'Profile copyright','gamma':'Gamma','srgb':'sRGB rendering intent',
+ 'white_point':'White point','primaries':'Primaries (xy)','color_space':'Color space','color_mode_xmp':'Color mode (XMP)',
+ 'make':'Camera make','model':'Camera model','lens':'Lens','lens_make':'Lens make','exposure':'Exposure time','aperture':'Aperture',
+ 'iso':'ISO','focal_length':'Focal length','focal_length_35':'Focal length (35 mm equiv.)','exposure_bias':'Exposure bias',
+ 'flash':'Flash','metering':'Metering mode','exposure_program':'Exposure program','white_balance':'White balance','date_taken':'Date taken',
+ 'coordinates':'Coordinates','altitude':'Altitude',
+ 'title':'Title','creator':'Creator','description':'Description','copyright':'Copyright','software':'Software / app',
+ 'created':'Created','modified':'Last modified','keywords':'Keywords','rating':'Rating','document_id':'Document ID',
+ 'history':'Edit history','psd_writer':'Saved by','psd_reader':'Minimum reader',
+ 'comment':'Comment','frames':'Frames','duration':'Duration','loops':'Loop count','page':'Page','chunks':'Chunks',
+}
+groups = {'file':'File','image':'Image','resolution':'Resolution & print','color':'Color','camera':'Camera & exposure',
+ 'location':'Location','authoring':'Authoring','text':'Text & comments','animation':'Animation & pages','advanced':'Advanced (raw tags)'}
+
+S = {  # plain strings
+ 'appName':'Image Info','openImage':'Open image','openImageHint':'PNG, TIFF, PSD, JPEG, WebP, GIF, BMP and HEIC are supported.',
+ 'recentFiles':'Recent files','clearRecents':'Clear recent files','noRecents':'Images you open will show up here.',
+ 'settings':'Settings','about':'About','share':'Share report','copied':'Copied to clipboard','openInMaps':'Open in Maps',
+ 'loading':'Reading image…','tryAgain':'Try another file',
+ 'errorUnknown':'This file is not a supported image.','errorEmpty':'This file is empty.','errorGeneric':'Could not read this file.',
+ 'warnPsb':'Large Photoshop (PSB) files are not supported yet; only basic information is shown.',
+ 'warnLayersFailed':'The layer information in this file could not be fully read.',
+ 'warnPreviewFailed':'A preview could not be generated for this file.',
+ 'warnPreviewSkipped':'The file is very large, so no preview was generated.',
+ 'tabOverview':'Overview','tabMetadata':'Metadata','tabLayers':'Layers','tabPrint':'Print',
+ 'yes':'Yes','no':'No','infinite':'Infinite',
+ 'unitCm':'cm','unitIn':'in','unitMm':'mm',
+ 'ratingExcellent':'Excellent','ratingGood':'Good','ratingFair':'Fair','ratingPoor':'Poor',
+ 'bestPrint':'Largest good print','bestPrintNone':'Too small for good prints at the current quality thresholds.',
+ 'viewPrintSizes':'View print sizes',
+ 'printMaxSizes':'Largest print by quality','printFill':'Fill the paper (crop)','printFit':'Fit inside (borders)',
+ 'printExact':'Fits exactly','printAll':'All','printGoodOnly':'Good','printPoorOnly':'Not recommended',
+ 'printCustom':'Custom size','printWidth':'Width','printHeight':'Height','printEmpty':'No sizes match this filter.',
+ 'printNote':'Effective DPI is calculated from the pixel dimensions and the paper size. The resolution value stored in the file does not change print quality.',
+ 'layersEmpty':'No layers were found in this file.','layersThumbsLoading':'Rendering thumbnails…',
+ 'layerVisible':'Visible','layerHidden':'Hidden','layerOpacity':'Opacity','layerFillOpacity':'Fill','layerBlend':'Blend mode',
+ 'layerBounds':'Bounds','layerSize':'Size','layerType':'Type','layerClipping':'Clipped to layer below','layerMask':'Has mask',
+ 'layerLockedAlpha':'Transparency locked','layerChildren':'Contents',
+ 'kindPixel':'Pixel layer','kindGroup':'Group','kindText':'Text','kindAdjustment':'Adjustment','kindSmartObject':'Smart object',
+ 'kindFill':'Fill layer','kindShape':'Shape',
+ 'settingsUnits':'Units','unitsMetric':'Metric (cm)','unitsImperial':'Imperial (inches)',
+ 'settingsQuality':'Print quality thresholds','settingsQualityHelp':'Minimum effective DPI for each rating. Below "Fair" a size is marked as not recommended.',
+ 'settingsPaperSets':'Paper sizes to show','setIso':'ISO (A series)','setUs':'US sizes','setPhoto':'Photo sizes (cm)',
+ 'settingsDefaultFit':'Default print mode','settingsAppearance':'Appearance','themeSystem':'System','themeLight':'Light','themeDark':'Dark',
+ 'dynamicColor':'Dynamic color','dynamicColorHelp':'Use colors from your wallpaper (Android 12+).',
+ 'showRaw':'Expand raw tags','showRawHelp':'Show the Advanced group expanded by default.',
+ 'keepRecents':'Remember recent files','settingsPrivacy':'Privacy','privacyText':'Image Info works fully offline. Your images are never uploaded.',
+ 'licenses':'Open-source licenses','settingsLanguage':'Language','languageHelp':'The app follows your system language. You can change it per app in Android settings.',
+ 'openLanguageSettings':'Open Android language settings',
+}
+P = {  # strings with placeholders: key -> (text, {name: type})
+ 'layerCount':('{count, plural, =1{1 layer} other{{count} layers}}',{'count':'int'}),
+ 'groupCount':('{count, plural, =1{1 group} other{{count} groups}}',{'count':'int'}),
+ 'printAtDpi':('At {dpi} DPI',{'dpi':'int'}),
+ 'printEffective':('{dpi} DPI',{'dpi':'String'}),
+ 'printCrop':('{percent}% cropped',{'percent':'String'}),
+ 'printBorders':('{percent}% border',{'percent':'String'}),
+ 'embeddedPrint':('{dpi} DPI → {size}',{'dpi':'String','size':'String'}),
+ 'sizeFmt':('{w} × {h} {unit}',{'w':'String','h':'String','unit':'String'}),
+ 'versionLabel':('Version {version}',{'version':'String'}),
+ 'thresholdLabel':('{rating}: {dpi} DPI and up',{'rating':'String','dpi':'int'}),
+ 'moreItems':('+{count} more',{'count':'int'}),
+}
+arb = {'@@locale':'en'}
+for k,v in S.items(): arb[k]=v
+for k,(t,ph) in P.items():
+    arb[k]=t
+    arb['@'+k]={'placeholders':{n:{'type':ty} for n,ty in ph.items()}}
+for k,v in labels.items(): arb['label_'+k]=v
+for k,v in groups.items(): arb['group_'+k]=v
+json.dump(arb, open('lib/l10n/app_en.arb','w',encoding='utf-8'), indent=2, ensure_ascii=False)
+
+dart = ["// GENERATED by tool/gen_l10n.py - do not edit.","import 'app_localizations.dart';","",
+"String? entryLabel(AppLocalizations l, String id) => switch (id) {"]
+for k in labels: dart.append(f"      '{k}' => l.label_{k},")
+dart += ["      _ => null,","    };","","String groupTitle(AppLocalizations l, String id) => switch (id) {"]
+for k in groups: dart.append(f"      '{k}' => l.group_{k},")
+dart += ["      _ => id,","    };",""]
+open('lib/l10n/labels.dart','w',encoding='utf-8').write('\n'.join(dart))

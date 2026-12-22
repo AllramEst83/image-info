@@ -1,0 +1,134 @@
+import '../../core/format_detector.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../l10n/app_localizations.dart';
+import '../../l10n/labels.dart';
+import '../../metadata/model.dart';
+import '../../print/print_calculator.dart';
+import '../../settings/settings.dart';
+import '../format.dart';
+import '../widgets/common.dart';
+import '../widgets/kv_row.dart';
+
+/// Largest paper (by area) that still reaches at least a "good" rating.
+PrintResult? bestPrint(ImageReport r, AppSettings s) {
+  if (r.width == null || r.height == null) return null;
+  PrintResult? best;
+  for (final p in allPapers.where((p) => s.sets.contains(p.set))) {
+    final res = evaluate(
+      imgW: r.width!,
+      imgH: r.height!,
+      name: p.name,
+      paperWmm: p.widthMm,
+      paperHmm: p.heightMm,
+      mode: s.fitMode,
+      thresholds: s.thresholds,
+    );
+    if (res.rating.index > Rating.good.index) continue;
+    if (best == null || res.widthMm * res.heightMm > best.widthMm * best.heightMm) best = res;
+  }
+  return best;
+}
+
+class OverviewTab extends ConsumerWidget {
+  const OverviewTab({super.key, required this.report});
+  final ImageReport report;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = AppLocalizations.of(context);
+    final s = ref.watch(settingsProvider);
+    final cs = Theme.of(context).colorScheme;
+
+    String? value(GroupId g, String id) {
+      final grp = report.groups.where((x) => x.id == g).firstOrNull;
+      final e = grp?.entries.where((x) => x.id == id).firstOrNull;
+      return e?.value;
+    }
+
+    final warnings = <String>[
+      for (final w in report.warnings)
+        switch (w) {
+          'psb' => l.warnPsb,
+          'layers_failed' => l.warnLayersFailed,
+          'preview_failed' => l.warnPreviewFailed,
+          'preview_skipped' => l.warnPreviewSkipped,
+          _ => w,
+        }
+    ];
+
+    final best = bestPrint(report, s);
+    final hasPrintTab = report.width != null && report.height != null;
+
+    return ListView(
+      padding: const EdgeInsets.all(12),
+      children: [
+        ReportPreview(report),
+        const SizedBox(height: 12),
+        for (final w in warnings)
+          Card(
+            elevation: 0,
+            color: cs.tertiaryContainer,
+            child: ListTile(
+              leading: Icon(Icons.info_outline, color: cs.onTertiaryContainer),
+              title: Text(w, style: TextStyle(color: cs.onTertiaryContainer)),
+            ),
+          ),
+        SectionCard(
+          icon: Icons.info_outline,
+          title: l.tabOverview,
+          child: Column(children: [
+            KvRow(entryLabel(l, 'format')!, report.format.label),
+            if (value(GroupId.image, 'dimensions') != null)
+              KvRow(entryLabel(l, 'dimensions')!, value(GroupId.image, 'dimensions')!),
+            if (value(GroupId.image, 'megapixels') != null)
+              KvRow(entryLabel(l, 'megapixels')!, '${value(GroupId.image, 'megapixels')!} MP'),
+            KvRow(entryLabel(l, 'file_size')!, formatBytesShort(report.size, l.localeName)),
+            if (value(GroupId.resolution, 'dpi') != null)
+              KvRow(entryLabel(l, 'dpi')!, '${value(GroupId.resolution, 'dpi')!} DPI'),
+            if (value(GroupId.image, 'color_mode') != null)
+              KvRow(entryLabel(l, 'color_mode')!, value(GroupId.image, 'color_mode')!),
+            if (value(GroupId.image, 'bit_depth') != null)
+              KvRow(entryLabel(l, 'bit_depth')!, '${value(GroupId.image, 'bit_depth')!} bit'),
+            if (report.hasLayers)
+              KvRow(entryLabel(l, 'layers')!, l.layerCount(int.tryParse(value(GroupId.image, 'layers') ?? '') ?? report.layerCount)),
+            if (value(GroupId.authoring, 'software') != null)
+              KvRow(entryLabel(l, 'software')!, value(GroupId.authoring, 'software')!),
+          ]),
+        ),
+        if (hasPrintTab)
+          SectionCard(
+            icon: Icons.print_outlined,
+            title: l.bestPrint,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              if (best == null)
+                Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Text(l.bestPrintNone))
+              else
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Row(children: [
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(best.name, style: Theme.of(context).textTheme.titleMedium),
+                        Text('${formatSize(l, best.widthMm, best.heightMm, s.units)} · ${l.printEffective(best.dpi.round().toString())}',
+                            style: TextStyle(color: cs.onSurfaceVariant)),
+                      ]),
+                    ),
+                    RatingChip(best.rating),
+                  ]),
+                ),
+              TextButton.icon(
+                icon: const Icon(Icons.arrow_forward),
+                label: Text(l.viewPrintSizes),
+                onPressed: () {
+                  final c = DefaultTabController.of(context);
+                  c.animateTo(c.length - 1);
+                },
+              ),
+            ]),
+          ),
+      ],
+    );
+  }
+}
