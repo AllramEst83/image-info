@@ -41,8 +41,12 @@ PrintResult? bestPrint(ImageReport r, AppSettings s) {
 }
 
 class OverviewTab extends ConsumerWidget {
-  const OverviewTab({super.key, required this.report});
+  const OverviewTab({super.key, required this.report, this.showPreview = true, this.onShowPrint});
   final ImageReport report;
+
+  /// False when the image is already on screen next to this tab.
+  final bool showPreview;
+  final VoidCallback? onShowPrint;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -75,8 +79,7 @@ class OverviewTab extends ConsumerWidget {
     return ListView(
       padding: listPadding(context),
       children: [
-        ReportPreview(report),
-        const SizedBox(height: 12),
+        if (showPreview) ...[ReportPreview(report), const SizedBox(height: 12)],
         for (final w in warnings)
           Card(
             elevation: 0,
@@ -132,11 +135,7 @@ class OverviewTab extends ConsumerWidget {
               TextButton.icon(
                 icon: const Icon(Icons.arrow_forward),
                 label: Text(l.viewPrintSizes),
-                onPressed: () {
-                  final c = DefaultTabController.of(context);
-                  // Print is the tab just before Convert (the last one).
-                  c.animateTo(c.length - 2);
-                },
+                onPressed: onShowPrint,
               ),
             ]),
           ),

@@ -34,6 +34,13 @@ Flutter, Android-only app (`se.codedbykay.imageinfo`) that displays image metada
 - Saving: `FilesChannel.saveImage` -> `MainActivity.saveImage` -> MediaStore (Pictures/Image Info, PSD to Download/Image Info). Needs Android 10+. MediaStore numbers duplicates itself, and keeps the extension last only when the MIME type is the one Android knows for it (PSD has none, so it goes in as `application/octet-stream`).
 - Tests: `test/convert_test.dart` round-trips every writer and every source/target pair; add a case there for any new writer.
 
+## Layouts (lib/ui/)
+- `PaneLayout` in `layout.dart` picks single / stacked / sideBySide from the *window* size (`MediaQuery.sizeOf`), never from the device type, so split screen and foldables work.
+- `ReportView` in `details_screen.dart` owns the `TabController`, the `ViewerSelection` and the panes. The tabs sit under a `GlobalKey` and `SplitPanes` hides its second pane with `Offstage`, so rotating or "image only" never disposes them (a running conversion would be cancelled).
+- `LayersTab` and `PrintTab` take a nullable `selection`: null means single pane (bottom sheet for layers, sizes not tappable), non-null means the image is on screen and shows what is selected.
+- Keyboard shortcuts all use Ctrl, so they don't interfere with typing a custom size.
+- Tablet check on the phone emulator: `adb shell "wm size 2560x1600; wm density 320"`, portrait `wm size 1600x2560`; afterwards `wm size reset; wm density reset`.
+
 ## Android specifics
 - Emulator tips: after a cold boot wait for `sys.boot_completed`; if adb shows `offline`, kill `qemu-system-x86_64.exe`/`emulator.exe` and relaunch. Quote paths with spaces: `adb shell "ls '/sdcard/Pictures/Image Info/'"`.
 - `MainActivity.kt` handles `ACTION_VIEW`/`ACTION_SEND`, copies the `content://` URI into `cacheDir/incoming/` and hands the path to Dart over the `imageinfo/incoming` channel (`getInitial` for cold start, `incoming` for warm). Dart pushes the route in a post-frame callback because the Navigator may not exist yet.
@@ -45,7 +52,7 @@ Flutter, Android-only app (`se.codedbykay.imageinfo`) that displays image metada
 ## Testing
 Run the suite as one `flutter test` (about 10 s; it runs files in parallel itself). Several `flutter test` processes at once share a compiler cache file and can hang.
 
-`test/helpers.dart` builds synthetic PNG and PSD files byte by byte; `test/parsers_test.dart` runs them through `analyzeImage`. `buildTiff` writes any TIFF variant, `foreign_files_test.dart` covers files as other apps write them, and `ui_test.dart` covers screens and recents. Add a fixture builder there when supporting a new structure. Real Krita/Infinite Painter/Photoshop exports and real HEIC photos have not been tested yet.
+`test/helpers.dart` builds synthetic PNG and PSD files byte by byte; `test/parsers_test.dart` runs them through `analyzeImage`. `buildTiff` writes any TIFF variant, `foreign_files_test.dart` covers files as other apps write them, and `ui_test.dart` covers screens and recents, `tablet_test.dart` the large-window layouts. Add a fixture builder there when supporting a new structure. Real Krita/Infinite Painter/Photoshop exports and real HEIC photos have not been tested yet.
 
 ## Not done / ideas
 Bulk conversion (engine is per file; add a multi-file picker and a loop), animated/multi-page conversion, copying EXIF/XMP, CMYK handling, release signing config, PSB/KRA/ORA, Lab/indexed PSD thumbnails, 32-bit PSD layers, an in-app language picker button.

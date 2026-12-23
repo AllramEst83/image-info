@@ -7,6 +7,7 @@ import '../../core/worker.dart';
 import '../../metadata/metadata_service.dart';
 import '../../metadata/model.dart';
 import '../widgets/common.dart';
+import '../widgets/image_viewer.dart';
 import '../widgets/kv_row.dart';
 
 IconData kindIcon(LayerKind k) => switch (k) {
@@ -30,8 +31,12 @@ String kindLabel(AppLocalizations l, LayerKind k) => switch (k) {
     };
 
 class LayersTab extends StatefulWidget {
-  const LayersTab({super.key, required this.report});
+  const LayersTab({super.key, required this.report, this.selection});
   final ImageReport report;
+
+  /// Set when the image is on screen too: tapping a layer then marks it on the image and
+  /// shows its details below the list, instead of covering the screen with a sheet.
+  final ViewerSelection? selection;
 
   @override
   State<LayersTab> createState() => _LayersTabState();
@@ -86,9 +91,49 @@ class _LayersTabState extends State<LayersTab> with AutomaticKeepAliveClientMixi
     }
   }
 
+  void _toggleGroup(LayerNode n) =>
+      setState(() => _collapsed.contains(n) ? _collapsed.remove(n) : _collapsed.add(n));
+
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    final selection = widget.selection;
+    if (selection == null) return _content(context, null);
+    return ListenableBuilder(
+      listenable: selection,
+      builder: (context, _) => LayoutBuilder(
+        builder: (context, box) => Column(children: [
+          Expanded(child: _content(context, selection)),
+          if (selection.layer != null)
+            ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: box.maxHeight * 0.45),
+              child: _detailCard(context, selection.layer!),
+            ),
+        ]),
+      ),
+    );
+  }
+
+  Widget _detailCard(BuildContext context, LayerNode n) => Card(
+        margin: EdgeInsets.fromLTRB(12, 4, 12, 12 + MediaQuery.paddingOf(context).bottom),
+        elevation: 0,
+        color: Theme.of(context).colorScheme.surfaceContainer,
+        child: SingleChildScrollView(
+          key: ValueKey(n),
+          padding: const EdgeInsets.all(12),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              LayerThumb(png: _thumbs[n.index], icon: kindIcon(n.kind), size: 72),
+              const SizedBox(width: 12),
+              Expanded(child: Text(n.name, style: Theme.of(context).textTheme.titleMedium)),
+            ]),
+            const SizedBox(height: 4),
+            ..._details(AppLocalizations.of(context), n),
+          ]),
+        ),
+      );
+
+  Widget _content(BuildContext context, ViewerSelection? selection) {
     final l = AppLocalizations.of(context);
     final cs = Theme.of(context).colorScheme;
     if (!_init) {
@@ -116,26 +161,48 @@ class _LayersTabState extends State<LayersTab> with AutomaticKeepAliveClientMixi
             ]),
         ]),
       ),
+      if (selection != null && selection.layer == null)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: Text(l.layerTapHint, style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant)),
+          ),
+        ),
       Expanded(
         child: ListView.builder(
-          padding: listPadding(context, const EdgeInsets.only(bottom: 24)),
+          padding: selection?.layer != null
+              ? const EdgeInsets.only(bottom: 8)
+              : listPadding(context, const EdgeInsets.only(bottom: 24)),
           itemCount: rows.length,
           itemBuilder: (context, i) {
             final (n, depth) = rows[i];
             final isGroup = n.kind == LayerKind.group;
-            return InkWell(
-              onTap: () => isGroup && n.children.isNotEmpty
-                  ? setState(() => _collapsed.contains(n) ? _collapsed.remove(n) : _collapsed.add(n))
-                  : _showDetail(context, n),
-              onLongPress: () => _showDetail(context, n),
+            final selected = selection != null && selection.layer == n;
+            final arrow = Icon(_collapsed.contains(n) ? Icons.chevron_right : Icons.expand_more, size: 20);
+            final row = InkWell(
+              onTap: selection != null
+                  ? () => selection.layer = selected ? null : n
+                  : () => isGroup && n.children.isNotEmpty ? _toggleGroup(n) : _showDetail(context, n),
+              onLongPress: selection != null ? null : () => _showDetail(context, n),
               child: Padding(
                 padding: EdgeInsets.fromLTRB(12 + depth * 18.0, 6, 12, 6),
                 child: Row(children: [
-                  if (isGroup)
-                    Icon(_collapsed.contains(n) ? Icons.chevron_right : Icons.expand_more, size: 20)
-                  else
-                    const SizedBox(width: 20),
-                  const SizedBox(width: 4),
+                  // With the image beside it, a tap selects the group; the arrow opens it.
+                  if (selection != null)
+                    SizedBox(
+                      width: 48,
+                      child: isGroup && n.children.isNotEmpty
+                          ? IconButton(
+                              tooltip: _collapsed.contains(n) ? l.layerExpand : l.layerCollapse,
+                              icon: arrow,
+                              onPressed: () => _toggleGroup(n))
+                          : null,
+                    )
+                  else ...[
+                    if (isGroup) arrow else const SizedBox(width: 20),
+                    const SizedBox(width: 4),
+                  ],
                   LayerThumb(png: _thumbs[n.index], icon: kindIcon(n.kind), size: 44),
                   const SizedBox(width: 12),
                   Expanded(
@@ -160,6 +227,11 @@ class _LayersTabState extends State<LayersTab> with AutomaticKeepAliveClientMixi
                 ]),
               ),
             );
+            if (selection == null) return row;
+            return Semantics(
+              selected: selected,
+              child: Material(color: selected ? cs.secondaryContainer : Colors.transparent, child: row),
+            );
           },
         ),
       ),
@@ -168,6 +240,22 @@ class _LayersTabState extends State<LayersTab> with AutomaticKeepAliveClientMixi
 
   int _countGroups(List<LayerNode> ls) =>
       ls.fold(0, (a, n) => a + (n.kind == LayerKind.group ? 1 + _countGroups(n.children) : 0));
+
+  List<Widget> _details(AppLocalizations l, LayerNode n) => [
+        KvRow(l.layerType, kindLabel(l, n.kind)),
+        KvRow(l.layerVisible, n.visible ? l.yes : l.no),
+        KvRow(l.layerOpacity, '${n.opacityPercent}%'),
+        if (n.fillOpacity != null) KvRow(l.layerFillOpacity, '${(n.fillOpacity! * 100 / 255).round()}%'),
+        KvRow(l.layerBlend, n.blendMode),
+        if (n.kind != LayerKind.group || n.width > 0) ...[
+          KvRow(l.layerSize, '${n.width} × ${n.height} px'),
+          KvRow(l.layerBounds, '${n.left}, ${n.top} → ${n.right}, ${n.bottom}'),
+        ],
+        if (n.clipping) KvRow(l.layerClipping, l.yes),
+        if (n.hasMask) KvRow(l.layerMask, l.yes),
+        if (n.transparencyLocked) KvRow(l.layerLockedAlpha, l.yes),
+        if (n.kind == LayerKind.group) KvRow(l.layerChildren, l.layerCount(n.totalCount - 1)),
+      ];
 
   void _showDetail(BuildContext context, LayerNode n) {
     final l = AppLocalizations.of(context);
@@ -189,19 +277,7 @@ class _LayersTabState extends State<LayersTab> with AutomaticKeepAliveClientMixi
               child: LayerThumb(png: _thumbs[n.index], icon: kindIcon(n.kind), size: 160),
             ),
             const SizedBox(height: 12),
-            KvRow(l.layerType, kindLabel(l, n.kind)),
-            KvRow(l.layerVisible, n.visible ? l.yes : l.no),
-            KvRow(l.layerOpacity, '${n.opacityPercent}%'),
-            if (n.fillOpacity != null) KvRow(l.layerFillOpacity, '${(n.fillOpacity! * 100 / 255).round()}%'),
-            KvRow(l.layerBlend, n.blendMode),
-            if (n.kind != LayerKind.group || n.width > 0) ...[
-              KvRow(l.layerSize, '${n.width} × ${n.height} px'),
-              KvRow(l.layerBounds, '${n.left}, ${n.top} → ${n.right}, ${n.bottom}'),
-            ],
-            if (n.clipping) KvRow(l.layerClipping, l.yes),
-            if (n.hasMask) KvRow(l.layerMask, l.yes),
-            if (n.transparencyLocked) KvRow(l.layerLockedAlpha, l.yes),
-            if (n.kind == LayerKind.group) KvRow(l.layerChildren, l.layerCount(n.totalCount - 1)),
+            ..._details(l, n),
           ],
         ),
       ),

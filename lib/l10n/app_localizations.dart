@@ -433,6 +433,78 @@ abstract class AppLocalizations {
   /// **'Rendering thumbnails…'**
   String get layersThumbsLoading;
 
+  /// No description provided for @zoomIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Zoom in'**
+  String get zoomIn;
+
+  /// No description provided for @zoomOut.
+  ///
+  /// In en, this message translates to:
+  /// **'Zoom out'**
+  String get zoomOut;
+
+  /// No description provided for @zoomFit.
+  ///
+  /// In en, this message translates to:
+  /// **'Show whole image'**
+  String get zoomFit;
+
+  /// No description provided for @viewerImageOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Show only the image'**
+  String get viewerImageOnly;
+
+  /// No description provided for @viewerShowDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Show details'**
+  String get viewerShowDetails;
+
+  /// No description provided for @viewerClear.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear selection'**
+  String get viewerClear;
+
+  /// No description provided for @paneResize.
+  ///
+  /// In en, this message translates to:
+  /// **'Resize panels'**
+  String get paneResize;
+
+  /// No description provided for @layerEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Empty'**
+  String get layerEmpty;
+
+  /// No description provided for @layerTapHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap a layer to see where it is on the image.'**
+  String get layerTapHint;
+
+  /// No description provided for @layerExpand.
+  ///
+  /// In en, this message translates to:
+  /// **'Show layers in group'**
+  String get layerExpand;
+
+  /// No description provided for @layerCollapse.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide layers in group'**
+  String get layerCollapse;
+
+  /// No description provided for @printTapHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap a size to see it on the image.'**
+  String get printTapHint;
+
   /// No description provided for @layerVisible.
   ///
   /// In en, this message translates to:

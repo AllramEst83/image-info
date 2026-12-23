@@ -192,6 +192,42 @@ class AppLocalizationsEn extends AppLocalizations {
   String get layersThumbsLoading => 'Rendering thumbnails…';
 
   @override
+  String get zoomIn => 'Zoom in';
+
+  @override
+  String get zoomOut => 'Zoom out';
+
+  @override
+  String get zoomFit => 'Show whole image';
+
+  @override
+  String get viewerImageOnly => 'Show only the image';
+
+  @override
+  String get viewerShowDetails => 'Show details';
+
+  @override
+  String get viewerClear => 'Clear selection';
+
+  @override
+  String get paneResize => 'Resize panels';
+
+  @override
+  String get layerEmpty => 'Empty';
+
+  @override
+  String get layerTapHint => 'Tap a layer to see where it is on the image.';
+
+  @override
+  String get layerExpand => 'Show layers in group';
+
+  @override
+  String get layerCollapse => 'Hide layers in group';
+
+  @override
+  String get printTapHint => 'Tap a size to see it on the image.';
+
+  @override
   String get layerVisible => 'Visible';
 
   @override

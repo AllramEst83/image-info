@@ -64,6 +64,7 @@ class _CheckerPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    canvas.clipRect(Offset.zero & size); // the last squares rarely fit exactly
     final p = Paint();
     for (var y = 0; y * s < size.height; y++) {
       for (var x = 0; x * s < size.width; x++) {
@@ -77,34 +78,34 @@ class _CheckerPainter extends CustomPainter {
   bool shouldRepaint(_CheckerPainter o) => o.a != a || o.b != b || o.s != s;
 }
 
+/// The picture of a report, decoded at a bounded size so huge photos don't blow up memory.
+Widget reportImage(BuildContext context, ImageReport report, {int maxEdge = 1600}) {
+  Widget fallback() => Center(
+      child: Icon(Icons.image_not_supported_outlined, size: 48, color: Theme.of(context).colorScheme.outline));
+  if (report.previewPng != null) {
+    return Image.memory(report.previewPng!,
+        fit: BoxFit.contain, gaplessPlayback: true, errorBuilder: (_, _, _) => fallback());
+  }
+  if (!report.format.flutterDecodable) return fallback();
+  return Image(
+    image: ResizeImage(FileImage(File(report.path)), width: maxEdge, height: maxEdge, policy: ResizeImagePolicy.fit),
+    fit: BoxFit.contain,
+    gaplessPlayback: true,
+    errorBuilder: (_, _, _) => fallback(),
+  );
+}
+
 class ReportPreview extends StatelessWidget {
   const ReportPreview(this.report, {super.key, this.height = 260});
   final ImageReport report;
   final double height;
 
   @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    Widget fallback() => Center(child: Icon(Icons.image_not_supported_outlined, size: 48, color: cs.outline));
-    Widget image;
-    if (report.previewPng != null) {
-      image = Image.memory(report.previewPng!, fit: BoxFit.contain, gaplessPlayback: true,
-          errorBuilder: (_, _, _) => fallback());
-    } else if (report.format.flutterDecodable) {
-      image = Image(
-        // Decode at a bounded size so huge photos don't blow up memory.
-        image: ResizeImage(FileImage(File(report.path)), width: 1600, height: 1600, policy: ResizeImagePolicy.fit),
-        fit: BoxFit.contain,
-        errorBuilder: (_, _, _) => fallback(),
+  Widget build(BuildContext context) => ClipRRect(
+        borderRadius: BorderRadius.circular(16),
+        child: SizedBox(
+            height: height, width: double.infinity, child: Checkerboard(child: reportImage(context, report))),
       );
-    } else {
-      image = fallback();
-    }
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(16),
-      child: SizedBox(height: height, width: double.infinity, child: Checkerboard(child: image)),
-    );
-  }
 }
 
 class LayerThumb extends StatelessWidget {

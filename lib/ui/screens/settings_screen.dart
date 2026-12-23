@@ -7,7 +7,7 @@ import '../../print/print_calculator.dart';
 import '../../recents/recents_store.dart';
 import '../../settings/settings.dart';
 import '../format.dart';
-import '../widgets/common.dart';
+import '../layout.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -42,7 +42,7 @@ class SettingsScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(title: Text(l.settings)),
       body: ListView(
-        padding: listPadding(context, const EdgeInsets.only(bottom: 32)),
+        padding: readablePadding(context, const EdgeInsets.only(bottom: 32)),
         children: [
           header(l.settingsUnits),
           RadioGroup<Units>(

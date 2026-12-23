@@ -14,6 +14,7 @@ PSD layer trees with thumbnails, and which print sizes the image is good (or not
 - **Layers** (PSD): group tree, per-layer thumbnails, blend mode, opacity, visibility, bounds
 - **Print**: effective DPI and rating per paper size (ISO, US, photo), fill/fit modes, custom size
 - **Convert**: lossless conversion between PNG, TIFF, PSD, WebP, BMP and GIF (sources also JPEG and HEIC). Every result is read back from storage and compared pixel by pixel; if the visible pixels are not identical the file is discarded. Files that cannot be read exactly (damaged, unusual variants, PSD without a merged image) are refused with an explanation. Save to `Pictures/Image Info` (PSD to `Download/Image Info`), share, or inspect the result. One file at a time
+- **Tablets and large windows**: the image stays visible beside the details (landscape) or above them (portrait), with a divider you can drag. Zoom by pinch, double-tap, buttons or `Ctrl` `+`/`-`/`0`. Tap a layer to see where it is on the image; tap a paper size to see the crop or borders. `Ctrl+O` opens a file, `Ctrl+F` shows only the image
 - **Settings**: units, DPI thresholds, paper sets, theme/dynamic color, raw tags, recent files
 - Opens files from the picker or via "Open with" / Share from other apps
 
@@ -38,10 +39,10 @@ lib/convert/    lossless conversion: raster model, readers (tiff_reader, psd_rea
 lib/settings/   settings + Riverpod controller (SharedPreferences)
 lib/recents/    recent files
 lib/platform/   MethodChannel for incoming Android intents
-lib/ui/         screens/ (home, details tabs, settings) and widgets/
+lib/ui/         layout.dart (when to use one or two panes), screens/ (home, details tabs, settings) and widgets/ (image viewer, split panes, ...)
 android/.../MainActivity.kt   VIEW/SEND intent handling, copies content:// URIs to cache
 tool/           gen_l10n.py (ARB generator), make_samples.dart (sample files)
-test/           parsers, conversion matrix, TIFF variants, files as other apps write them, damaged files, screens
+test/           parsers, conversion matrix, TIFF variants, files as other apps write them, damaged files, screens, tablet layout
 ```
 
 ## Strings / languages

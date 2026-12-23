@@ -8,23 +8,65 @@ import '../../print/print_calculator.dart';
 import '../../settings/settings.dart';
 import '../format.dart';
 import '../widgets/common.dart';
+import '../widgets/image_viewer.dart';
 import '../widgets/kv_row.dart';
 
 enum _Filter { all, good, poor }
 
 class PrintTab extends ConsumerStatefulWidget {
-  const PrintTab({super.key, required this.report});
+  const PrintTab({super.key, required this.report, this.selection});
   final ImageReport report;
+
+  /// Set when the image is on screen too, so a tapped size can be shown on it.
+  final ViewerSelection? selection;
 
   @override
   ConsumerState<PrintTab> createState() => _PrintTabState();
 }
 
-class _PrintTabState extends ConsumerState<PrintTab> {
+class _PrintTabState extends ConsumerState<PrintTab> with AutomaticKeepAliveClientMixin {
   FitMode? _mode;
   _Filter _filter = _Filter.all;
   final _cw = TextEditingController();
   final _ch = TextEditingController();
+
+  @override
+  bool get wantKeepAlive => true;
+
+  void _toggle(PrintResult r) {
+    final s = widget.selection!;
+    s.print = _isSelected(r) ? null : r;
+  }
+
+  bool _isSelected(PrintResult r) => widget.selection?.print?.name == r.name;
+
+  /// The selected size was calculated for another fit mode or custom size: work it out again.
+  void _refreshSelection() {
+    final old = widget.selection?.print;
+    if (old == null) return;
+    final custom = old.name == AppLocalizations.of(context).printCustom;
+    widget.selection!.print = custom ? _custom() : _evaluate(old.name, old.widthMm, old.heightMm);
+  }
+
+  PrintResult _evaluate(String name, double wMm, double hMm) {
+    final s = ref.read(settingsProvider);
+    return evaluate(
+        imgW: widget.report.width!,
+        imgH: widget.report.height!,
+        name: name,
+        paperWmm: wMm,
+        paperHmm: hMm,
+        mode: _mode ?? s.fitMode,
+        thresholds: s.thresholds);
+  }
+
+  /// Custom size, entered in the selected unit. Null while it isn't valid.
+  PrintResult? _custom() {
+    final w = double.tryParse(_cw.text.replaceAll(',', '.')), h = double.tryParse(_ch.text.replaceAll(',', '.'));
+    if (w == null || h == null || w <= 0 || h <= 0 || !w.isFinite || !h.isFinite) return null;
+    final f = ref.read(settingsProvider).units == Units.metric ? 10.0 : 25.4;
+    return _evaluate(AppLocalizations.of(context).printCustom, w * f, h * f);
+  }
 
   @override
   void dispose() {
@@ -35,16 +77,21 @@ class _PrintTabState extends ConsumerState<PrintTab> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
+    final selection = widget.selection;
+    if (selection == null) return _content(context);
+    return ListenableBuilder(listenable: selection, builder: (context, _) => _content(context));
+  }
+
+  Widget _content(BuildContext context) {
     final l = AppLocalizations.of(context);
     final s = ref.watch(settingsProvider);
     final cs = Theme.of(context).colorScheme;
     final mode = _mode ?? s.fitMode;
     final w = widget.report.width!, h = widget.report.height!;
-    final t = s.thresholds;
-
     final results = [
       for (final p in allPapers.where((p) => s.sets.contains(p.set)))
-        evaluate(imgW: w, imgH: h, name: p.name, paperWmm: p.widthMm, paperHmm: p.heightMm, mode: mode, thresholds: t)
+        _evaluate(p.name, p.widthMm, p.heightMm)
     ]..sort((a, b) => (a.widthMm * a.heightMm).compareTo(b.widthMm * b.heightMm));
     final shown = results.where((r) => switch (_filter) {
           _Filter.all => true,
@@ -52,15 +99,7 @@ class _PrintTabState extends ConsumerState<PrintTab> {
           _Filter.poor => r.rating == Rating.poor,
         }).toList();
 
-    // Custom size (entered in the selected unit).
-    PrintResult? custom;
-    final cwv = double.tryParse(_cw.text.replaceAll(',', '.'));
-    final chv = double.tryParse(_ch.text.replaceAll(',', '.'));
-    if (cwv != null && chv != null && cwv > 0 && chv > 0) {
-      final f = s.units == Units.metric ? 10.0 : 25.4;
-      custom = evaluate(
-          imgW: w, imgH: h, name: l.printCustom, paperWmm: cwv * f, paperHmm: chv * f, mode: mode, thresholds: t);
-    }
+    final custom = _custom();
     // Speak up only once both fields are filled in.
     final customInvalid = custom == null && _cw.text.trim().isNotEmpty && _ch.text.trim().isNotEmpty;
     final unit = s.units == Units.metric ? l.unitCm : l.unitIn;
@@ -107,7 +146,10 @@ class _PrintTabState extends ConsumerState<PrintTab> {
             ButtonSegment(value: FitMode.fit, label: Text(l.printFit), icon: const Icon(Icons.fit_screen_outlined)),
           ],
           selected: {mode},
-          onSelectionChanged: (v) => setState(() => _mode = v.first),
+          onSelectionChanged: (v) {
+            setState(() => _mode = v.first);
+            _refreshSelection();
+          },
         ),
         const SizedBox(height: 8),
         Wrap(spacing: 8, children: [
@@ -123,6 +165,11 @@ class _PrintTabState extends ConsumerState<PrintTab> {
             ),
         ]),
         const SizedBox(height: 8),
+        if (widget.selection != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+            child: Text(l.printTapHint, style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant)),
+          ),
         if (shown.isEmpty)
           Padding(padding: const EdgeInsets.all(24), child: Center(child: Text(l.printEmpty))),
         for (final r in shown) _tile(context, l, s, r),
@@ -137,7 +184,10 @@ class _PrintTabState extends ConsumerState<PrintTab> {
                   controller: _cw,
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
                   decoration: InputDecoration(labelText: '${l.printWidth} ($unit)'),
-                  onChanged: (_) => setState(() {}),
+                  onChanged: (_) {
+                    setState(() {});
+                    if (widget.selection?.print?.name == l.printCustom) _refreshSelection();
+                  },
                 ),
               ),
               const Padding(padding: EdgeInsets.symmetric(horizontal: 12), child: Text('×')),
@@ -146,7 +196,10 @@ class _PrintTabState extends ConsumerState<PrintTab> {
                   controller: _ch,
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
                   decoration: InputDecoration(labelText: '${l.printHeight} ($unit)'),
-                  onChanged: (_) => setState(() {}),
+                  onChanged: (_) {
+                    setState(() {});
+                    if (widget.selection?.print?.name == l.printCustom) _refreshSelection();
+                  },
                 ),
               ),
             ]),
@@ -180,7 +233,16 @@ class _PrintTabState extends ConsumerState<PrintTab> {
         RatingChip(r.rating),
       ]),
     );
-    if (!card) return content;
-    return Card(elevation: 0, color: cs.surfaceContainer, margin: const EdgeInsets.only(bottom: 8), child: content);
+    final selected = _isSelected(r);
+    final tappable = widget.selection == null
+        ? content
+        : Semantics(selected: selected, button: true, child: InkWell(onTap: () => _toggle(r), child: content));
+    return Card(
+      elevation: 0,
+      clipBehavior: Clip.antiAlias,
+      color: selected ? cs.secondaryContainer : (card ? cs.surfaceContainer : Colors.transparent),
+      margin: EdgeInsets.only(bottom: card ? 8 : 0),
+      child: tappable,
+    );
   }
 }

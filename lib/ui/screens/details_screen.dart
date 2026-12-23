@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:share_plus/share_plus.dart';
@@ -7,7 +8,11 @@ import '../../l10n/labels.dart';
 import '../../metadata/metadata_service.dart';
 import '../../metadata/model.dart';
 import '../../settings/settings.dart';
+import '../layout.dart';
+import '../open_image.dart';
 import '../widgets/entry_text.dart';
+import '../widgets/image_viewer.dart';
+import '../widgets/split_panes.dart';
 import 'convert_tab.dart';
 import 'layers_tab.dart';
 import 'metadata_tab.dart';
@@ -65,14 +70,45 @@ class DetailsScreen extends ConsumerWidget {
           ),
         );
       },
-      data: (r) => _Loaded(r),
+      data: (r) => ReportView(r),
     );
   }
 }
 
-class _Loaded extends ConsumerWidget {
-  const _Loaded(this.report);
+enum _Tab { overview, metadata, layers, print, convert }
+
+/// Everything about one image. In a large window the image stays visible next to the details.
+class ReportView extends ConsumerStatefulWidget {
+  const ReportView(this.report, {super.key});
   final ImageReport report;
+
+  @override
+  ConsumerState<ReportView> createState() => _ReportViewState();
+}
+
+class _ReportViewState extends ConsumerState<ReportView> with SingleTickerProviderStateMixin {
+  ImageReport get report => widget.report;
+
+  late final _tabs = [
+    _Tab.overview,
+    _Tab.metadata,
+    if (report.hasLayers) _Tab.layers,
+    if (report.width != null && report.height != null) _Tab.print,
+    _Tab.convert,
+  ];
+  late final _controller = TabController(length: _tabs.length, vsync: this)..addListener(() => setState(() {}));
+  final _selection = ViewerSelection();
+  final _viewer = ViewerController();
+  // Keeps the tabs alive (a running conversion, for one) when rotating moves them elsewhere.
+  final _pagesKey = GlobalKey();
+  bool _imageOnly = false;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    _selection.dispose();
+    super.dispose();
+  }
 
   String _asText(AppLocalizations l, AppSettings s) {
     final b = StringBuffer('${report.name}\n');
@@ -86,39 +122,145 @@ class _Loaded extends ConsumerWidget {
     return b.toString();
   }
 
+  String _title(AppLocalizations l, _Tab t) => switch (t) {
+        _Tab.overview => l.tabOverview,
+        _Tab.metadata => l.tabMetadata,
+        _Tab.layers => l.tabLayers,
+        _Tab.print => l.tabPrint,
+        _Tab.convert => l.tabConvert,
+      };
+
+  IconData _icon(_Tab t) => switch (t) {
+        _Tab.overview => Icons.info_outline,
+        _Tab.metadata => Icons.list_alt,
+        _Tab.layers => Icons.layers_outlined,
+        _Tab.print => Icons.print_outlined,
+        _Tab.convert => Icons.swap_horiz,
+      };
+
+  void _toggleImageOnly() => setState(() => _imageOnly = !_imageOnly);
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final s = ref.watch(settingsProvider);
-    final hasLayers = report.hasLayers;
-    final canPrint = report.width != null && report.height != null;
-    final tabs = <(String, Widget)>[
-      (l.tabOverview, OverviewTab(report: report)),
-      (l.tabMetadata, MetadataTab(report: report)),
-      if (hasLayers) (l.tabLayers, LayersTab(report: report)),
-      if (canPrint) (l.tabPrint, PrintTab(report: report)),
-      (l.tabConvert, ConvertTab(report: report)),
-    ];
-    return DefaultTabController(
-      length: tabs.length,
-      child: Scaffold(
-        appBar: AppBar(
-          title: Text(report.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-          actions: [
+    final layout = PaneLayout.of(context);
+    final wide = layout != PaneLayout.single;
+    final selection = wide ? _selection : null;
+
+    final pages = TabBarView(key: _pagesKey, controller: _controller, children: [
+      for (final t in _tabs)
+        switch (t) {
+          _Tab.overview => OverviewTab(
+              report: report,
+              showPreview: !wide,
+              onShowPrint: () => _controller.animateTo(_tabs.indexOf(_Tab.print))),
+          _Tab.metadata => MetadataTab(report: report),
+          _Tab.layers => LayersTab(report: report, selection: selection),
+          _Tab.print => PrintTab(report: report, selection: selection),
+          _Tab.convert => ConvertTab(report: report),
+        }
+    ]);
+
+    final screen = Scaffold(
+      appBar: AppBar(
+        title: Text(report.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+        actions: [
+          if (wide)
             IconButton(
-              tooltip: l.share,
-              icon: const Icon(Icons.ios_share),
-              onPressed: () => SharePlus.instance.share(ShareParams(text: _asText(l, s))),
+              tooltip: l.openImage,
+              icon: const Icon(Icons.folder_open),
+              onPressed: () => pickImage(context, ref, replace: true),
             ),
-          ],
-          bottom: TabBar(
-            isScrollable: tabs.length > 3,
-            tabAlignment: tabs.length > 3 ? TabAlignment.start : null,
-            tabs: [for (final t in tabs) Tab(text: t.$1)],
+          IconButton(
+            tooltip: l.share,
+            icon: const Icon(Icons.ios_share),
+            onPressed: () => SharePlus.instance.share(ShareParams(text: _asText(l, s))),
+          ),
+        ],
+        bottom: wide
+            ? null
+            : TabBar(
+                controller: _controller,
+                isScrollable: _tabs.length > 3,
+                tabAlignment: _tabs.length > 3 ? TabAlignment.start : null,
+                tabs: [for (final t in _tabs) Tab(text: _title(l, t))],
+              ),
+      ),
+      body: wide ? SafeArea(bottom: false, child: _panes(context, l, layout, pages)) : pages,
+    );
+
+    const ctrl = true;
+    return PopScope(
+      canPop: !(wide && _imageOnly),
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) _toggleImageOnly();
+      },
+      child: CallbackShortcuts(
+        // All with Ctrl, so they never get in the way of typing a custom size.
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.keyO, control: ctrl): () => pickImage(context, ref, replace: true),
+          if (wide) ...{
+            const SingleActivator(LogicalKeyboardKey.equal, control: ctrl): _viewer.zoomIn,
+            const SingleActivator(LogicalKeyboardKey.add, control: ctrl): _viewer.zoomIn,
+            const SingleActivator(LogicalKeyboardKey.numpadAdd, control: ctrl): _viewer.zoomIn,
+            const SingleActivator(LogicalKeyboardKey.minus, control: ctrl): _viewer.zoomOut,
+            const SingleActivator(LogicalKeyboardKey.numpadSubtract, control: ctrl): _viewer.zoomOut,
+            const SingleActivator(LogicalKeyboardKey.digit0, control: ctrl): _viewer.fit,
+            const SingleActivator(LogicalKeyboardKey.numpad0, control: ctrl): _viewer.fit,
+            const SingleActivator(LogicalKeyboardKey.keyF, control: ctrl): _toggleImageOnly,
+          },
+        },
+        child: Focus(autofocus: true, child: screen),
+      ),
+    );
+  }
+
+  Widget _panes(BuildContext context, AppLocalizations l, PaneLayout layout, Widget pages) {
+    final side = layout == PaneLayout.sideBySide;
+    final prefs = ref.read(prefsProvider);
+    final key = side ? 'pane_side' : 'pane_stacked';
+    final fallback = side ? 0.58 : 0.45;
+    final active = _tabs[_controller.index];
+    // Large text doesn't fit five across, so the tabs scroll instead.
+    final scroll = MediaQuery.textScalerOf(context).scale(10) > 13;
+    return SplitPanes(
+      axis: side ? Axis.horizontal : Axis.vertical,
+      initial: prefs.getDouble(key) ?? fallback,
+      fallback: fallback,
+      onChanged: (v) => prefs.setDouble(key, v),
+      firstOnly: _imageOnly,
+      first: ListenableBuilder(
+        listenable: _selection,
+        // In the middle of the screen there is no navigation bar to stay clear of.
+        builder: (context, _) => MediaQuery.removePadding(
+          context: context,
+          removeBottom: !side && !_imageOnly,
+          child: ImageViewer(
+            report: report,
+            controller: _viewer,
+            // Only what belongs to the open tab is marked.
+            layer: active == _Tab.layers ? _selection.layer : null,
+            print: active == _Tab.print ? _selection.print : null,
+            onClear: () => active == _Tab.layers ? _selection.layer = null : _selection.print = null,
+            expanded: _imageOnly,
+            onToggleExpanded: _toggleImageOnly,
           ),
         ),
-        body: TabBarView(children: [for (final t in tabs) t.$2]),
       ),
+      second: Column(children: [
+        TabBar(
+          controller: _controller,
+          isScrollable: scroll,
+          tabAlignment: scroll ? TabAlignment.start : null,
+          labelPadding: scroll ? null : const EdgeInsets.symmetric(horizontal: 2),
+          tabs: [
+            for (final t in _tabs)
+              Tab(icon: Icon(_icon(t)), child: Text(_title(l, t), maxLines: 1, softWrap: false, overflow: TextOverflow.fade)),
+          ],
+        ),
+        Expanded(child: pages),
+      ]),
     );
   }
 }
