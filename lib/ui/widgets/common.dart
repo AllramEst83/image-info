@@ -9,6 +9,10 @@ import '../../metadata/model.dart';
 import '../../print/print_calculator.dart';
 import '../format.dart';
 
+/// Padding for a scrolling page that keeps its last item clear of the navigation bar.
+EdgeInsets listPadding(BuildContext context, [EdgeInsets base = const EdgeInsets.all(12)]) =>
+    base + EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom);
+
 class RatingChip extends StatelessWidget {
   const RatingChip(this.rating, {super.key});
   final Rating rating;
@@ -89,7 +93,7 @@ class ReportPreview extends StatelessWidget {
     } else if (report.format.flutterDecodable) {
       image = Image(
         // Decode at a bounded size so huge photos don't blow up memory.
-        image: ResizeImage(FileImage(File(report.path)), width: 1600, policy: ResizeImagePolicy.fit),
+        image: ResizeImage(FileImage(File(report.path)), width: 1600, height: 1600, policy: ResizeImagePolicy.fit),
         fit: BoxFit.contain,
         errorBuilder: (_, _, _) => fallback(),
       );

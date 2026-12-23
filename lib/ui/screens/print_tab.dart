@@ -61,6 +61,8 @@ class _PrintTabState extends ConsumerState<PrintTab> {
       custom = evaluate(
           imgW: w, imgH: h, name: l.printCustom, paperWmm: cwv * f, paperHmm: chv * f, mode: mode, thresholds: t);
     }
+    // Speak up only once both fields are filled in.
+    final customInvalid = custom == null && _cw.text.trim().isNotEmpty && _ch.text.trim().isNotEmpty;
     final unit = s.units == Units.metric ? l.unitCm : l.unitIn;
 
     Widget maxRow(Rating r, int dpi) {
@@ -68,15 +70,24 @@ class _PrintTabState extends ConsumerState<PrintTab> {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 4),
         child: Row(children: [
-          SizedBox(width: 120, child: Align(alignment: Alignment.centerLeft, child: RatingChip(r))),
-          Expanded(child: Text(formatSize(l, wm, hm, s.units), style: const TextStyle(fontWeight: FontWeight.w600))),
-          Text(l.printAtDpi(dpi), style: TextStyle(color: cs.onSurfaceVariant)),
+          ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 112),
+            child: Align(alignment: Alignment.centerLeft, widthFactor: 1, child: RatingChip(r)),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            // Side by side when there is room, below each other with large text.
+            child: Wrap(alignment: WrapAlignment.spaceBetween, spacing: 8, children: [
+              Text(formatSize(l, wm, hm, s.units), style: const TextStyle(fontWeight: FontWeight.w600)),
+              Text(l.printAtDpi(dpi), style: TextStyle(color: cs.onSurfaceVariant)),
+            ]),
+          ),
         ]),
       );
     }
 
     return ListView(
-      padding: const EdgeInsets.all(12),
+      padding: listPadding(context),
       children: [
         SectionCard(
           icon: Icons.straighten,
@@ -139,6 +150,11 @@ class _PrintTabState extends ConsumerState<PrintTab> {
                 ),
               ),
             ]),
+            if (customInvalid)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(l.printCustomInvalid, style: TextStyle(color: cs.error)),
+              ),
             if (custom != null) ...[const SizedBox(height: 8), _tile(context, l, s, custom, card: false)],
           ]),
         ),
@@ -148,9 +164,7 @@ class _PrintTabState extends ConsumerState<PrintTab> {
 
   Widget _tile(BuildContext context, AppLocalizations l, AppSettings s, PrintResult r, {bool card = true}) {
     final cs = Theme.of(context).colorScheme;
-    final note = r.exactAspect
-        ? l.printExact
-        : (r.cropPercent > 0 ? l.printCrop(r.cropPercent.toStringAsFixed(0)) : l.printBorders(r.borderPercent.toStringAsFixed(0)));
+    final note = fitNote(l, r);
     final content = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       child: Row(children: [

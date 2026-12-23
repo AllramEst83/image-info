@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../l10n/app_localizations.dart';
 import '../../recents/recents_store.dart';
 import '../format.dart';
+import '../widgets/common.dart';
 import 'details_screen.dart';
 import 'settings_screen.dart';
 
@@ -38,7 +39,7 @@ class HomeScreen extends ConsumerWidget {
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+        padding: listPadding(context, const EdgeInsets.fromLTRB(16, 8, 16, 32)),
         children: [
           Card(
             color: cs.primaryContainer,

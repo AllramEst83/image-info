@@ -60,10 +60,15 @@ String? _tagText(Uint8List icc, String sig) {
       final recs = t.u32();
       t.skip(4);
       if (recs == 0) return null;
-      t.skip(4); // language + country
-      final len = t.u32();
-      final o = t.u32();
-      return ByteReader(icc, offset: off + o).utf16be(len ~/ 2);
+      var len = 0, at = 0;
+      for (var k = 0; k < recs && k < 200; k++) {
+        final lang = t.ascii(2);
+        t.skip(2); // country
+        final l = t.u32(), o = t.u32();
+        if (k == 0 || lang == 'en') (len, at) = (l, o);
+        if (lang == 'en') break;
+      }
+      return ByteReader(icc, offset: off + at).utf16be(len ~/ 2).replaceAll('\u0000', '');
     }
   }
   return null;

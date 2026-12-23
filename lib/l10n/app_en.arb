@@ -12,10 +12,15 @@
   "copied": "Copied to clipboard",
   "openInMaps": "Open in Maps",
   "loading": "Reading image…",
+  "incomingLoading": "Opening the shared file…",
+  "incomingFailed": "The shared file could not be read. Try opening it from inside the app.",
   "tryAgain": "Try another file",
   "errorUnknown": "This file is not a supported image.",
   "errorEmpty": "This file is empty.",
   "errorGeneric": "Could not read this file.",
+  "errorDamaged": "This file is damaged or incomplete.",
+  "warnDamaged": "This file is damaged or incomplete. Some information may be missing.",
+  "warnNoComposite": "This PSD was saved without a merged image, so there is no reliable preview and it cannot be converted. Save it again with the merged image included (in Photoshop: Maximize Compatibility).",
   "warnPsb": "Large Photoshop (PSB) files are not supported yet; only basic information is shown.",
   "warnLayersFailed": "The layer information in this file could not be fully read.",
   "warnPreviewFailed": "A preview could not be generated for this file.",
@@ -45,6 +50,7 @@
   "printGoodOnly": "Good",
   "printPoorOnly": "Not recommended",
   "printCustom": "Custom size",
+  "printCustomInvalid": "Enter numbers above zero, for example 21 or 29.7.",
   "printWidth": "Width",
   "printHeight": "Height",
   "printEmpty": "No sizes match this filter.",
@@ -96,7 +102,7 @@
   "languageHelp": "The app follows your system language. You can change it per app in Android settings.",
   "tabConvert": "Convert",
   "convTitle": "Convert to",
-  "convIntro": "Only lossless conversions are offered. After converting, the new file is decoded again and compared pixel by pixel with the original.",
+  "convIntro": "Only lossless conversions are offered. After converting, the new file is read back and compared pixel by pixel with the original.",
   "convLossless": "Lossless",
   "convLosslessNotes": "Lossless, see notes",
   "reasonSame": "This is already the format of the original file.",
@@ -106,6 +112,13 @@
   "reasonAnimated": "Animated and multi-page files are not supported yet.",
   "reasonDepthTooHigh": "16-bit images keep their precision only as PNG, TIFF or PSD.",
   "reasonUnsupportedDepth": "This bit depth is not supported.",
+  "reasonNoComposite": "This PSD was saved without a merged image, so there is nothing to convert.",
+  "reasonVariant": "This file is stored in a way that cannot be read exactly yet.",
+  "reasonTooLarge": "The image is too large for this format, or to convert safely on a phone.",
+  "noteLossySource": "JPEG files are lossy, and apps decode them with tiny differences. The result keeps the pixels as decoded here.",
+  "notePlatformDecoded": "HEIC is read by Android, which may convert its colors to sRGB. The result keeps the pixels as decoded here.",
+  "noteUnusedChannels": "Extra channels, such as saved selections, are not copied.",
+  "noteSpecialColor": "This PNG has special color settings that are not copied, so colors may look slightly different.",
   "noteFlattened": "Layers are flattened: the result contains the merged image only.",
   "noteGifPalette": "Only possible if the image has 256 colors or fewer and no partly transparent pixels.",
   "noteBmpAlpha": "Transparency is stored, but some apps ignore it.",
@@ -115,17 +128,22 @@
   "convertAction": "Convert",
   "converting": "Converting and verifying…",
   "convDone": "Converted",
-  "convVerified": "Verified: the new file has exactly the same pixels as the original.",
+  "convVerified": "Verified: read back, the new file shows exactly the same visible pixels as the original.",
   "convSave": "Save to Pictures",
+  "convSaveDownloads": "Save to Downloads",
+  "convSaving": "Saving…",
+  "convCancel": "Cancel",
   "convShare": "Share",
   "convInspect": "Inspect result",
-  "convSaveFailed": "Could not save the file.",
+  "convSaveFailed": "Could not save the file. Check that there is free space.",
+  "convSaveUnsupported": "Saving needs Android 10 or newer. Use Share instead.",
   "convErrFailed": "The conversion failed.",
   "convErrVerify": "The new file did not match the original, so it was discarded.",
   "convErrTooManyColors": "This image has more than 256 colors, so it cannot be a GIF without losing quality.",
   "convErrSemiAlpha": "GIF only supports fully transparent or fully opaque pixels.",
-  "convErrBe16": "Big-endian 16-bit TIFF files are not supported yet.",
-  "convErrPsd": "This PSD variant cannot be converted (for example indexed color, or no merged image).",
+  "convErrDamaged": "This file is damaged or incomplete, so it was not converted.",
+  "convErrWrite": "The new file could not be written. Check that there is free space.",
+  "convErrMemory": "The conversion stopped, probably because the image needs too much memory.",
   "openLanguageSettings": "Open Android language settings",
   "layerCount": "{count, plural, =1{1 layer} other{{count} layers}}",
   "@layerCount": {
@@ -155,6 +173,30 @@
   "@printEffective": {
     "placeholders": {
       "dpi": {
+        "type": "String"
+      }
+    }
+  },
+  "valueMegapixels": "{value} MP",
+  "@valueMegapixels": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "valueDpi": "{value} DPI",
+  "@valueDpi": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "valueBits": "{value} bit",
+  "@valueBits": {
+    "placeholders": {
+      "value": {
         "type": "String"
       }
     }

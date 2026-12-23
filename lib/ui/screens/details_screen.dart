@@ -17,7 +17,13 @@ import 'print_tab.dart';
 typedef FileKey = ({String path, String name});
 
 final reportProvider = FutureProvider.autoDispose.family<ImageReport, FileKey>(
-  (ref, key) => analyzeImage(key.path, key.name),
+  (ref, key) {
+    final job = startAnalysis(key.path, key.name);
+    ref.onDispose(job.cancel);
+    return job.result;
+  },
+  // A file that can't be read won't get better: show the error at once.
+  retry: (_, _) => null,
 );
 
 class DetailsScreen extends ConsumerWidget {
@@ -41,7 +47,7 @@ class DetailsScreen extends ConsumerWidget {
       ),
       error: (e, _) {
         final msg = e is UnsupportedImageException
-            ? (e.reason == 'empty' ? l.errorEmpty : l.errorUnknown)
+            ? switch (e.reason) { 'empty' => l.errorEmpty, 'damaged' => l.errorDamaged, _ => l.errorUnknown }
             : l.errorGeneric;
         return Scaffold(
           appBar: AppBar(title: Text(name)),

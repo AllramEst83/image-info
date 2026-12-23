@@ -19,6 +19,11 @@ void extractXmp(String packet, Extraction out) {
 
   String textOf(XmlElement e) {
     final lis = e.descendantElements.where((x) => x.name.local == 'li').toList();
+    if (lis.isNotEmpty && e.childElements.any((x) => x.name.local == 'Alt')) {
+      // The same text in several languages: take the default one.
+      final d = lis.where((x) => x.getAttribute('xml:lang') == 'x-default').firstOrNull ?? lis.first;
+      return d.innerText.trim();
+    }
     if (lis.isNotEmpty) {
       return lis.map((x) => x.innerText.trim()).where((s) => s.isNotEmpty).join(', ');
     }
@@ -71,5 +76,7 @@ void extractXmp(String packet, Extraction out) {
 
 String? _iso(String? s) {
   if (s == null) return null;
-  return DateTime.tryParse(s)?.toIso8601String() ?? s;
+  // Keep the time as the author's clock showed it; parsing the zone would shift it to UTC.
+  final local = s.replaceFirst(RegExp(r'(Z|[+-]\d{2}:?\d{2})$'), '');
+  return local.contains('T') ? DateTime.tryParse(local)?.toIso8601String() ?? s : s;
 }

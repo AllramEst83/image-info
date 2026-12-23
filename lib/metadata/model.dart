@@ -105,6 +105,11 @@ class ImageReport {
     this.hasAlpha = false,
     this.colorModel = ColorModel.rgb,
     this.frames = 1,
+    this.orientation = 1,
+    this.noComposite = false,
+    this.unsupportedVariant = false,
+    this.unusedChannels = false,
+    this.specialColor = false,
   });
 
   final String path;
@@ -126,6 +131,11 @@ class ImageReport {
   final ColorModel colorModel;
   final int frames;
 
+  /// EXIF/TIFF orientation (1-8). [width] and [height] are already the upright size.
+  final int orientation;
+  final bool noComposite, unsupportedVariant, unusedChannels, specialColor;
+
+  bool get hasIcc => groups.any((g) => g.id == GroupId.color && g.entries.any((e) => e.id == 'icc_version'));
   bool get hasLayers => layers.isNotEmpty;
   int get layerCount => layers.fold(0, (n, l) => n + l.totalCount);
   double? get dpi => dpiX ?? dpiY;
@@ -143,25 +153,27 @@ class Extraction {
   bool hasAlpha = false;
   ColorModel colorModel = ColorModel.rgb;
   int frames = 1;
+  int orientation = 1;
+
+  /// PSD saved without a usable merged image.
+  bool noComposite = false;
+
+  /// A valid file, but stored in a way the converter can't read exactly.
+  bool unsupportedVariant = false;
+
+  /// Has channels that are neither colour nor transparency (saved selections, spot colours).
+  bool unusedChannels = false;
+
+  /// Colours depend on gamma/primaries tags that conversion can't carry over.
+  bool specialColor = false;
+
+  /// Replaces an entry that a later part of the file corrects.
+  void replace(GroupId g, String id, String value, {EntryKind kind = EntryKind.text}) {
+    final list = group(g).entries;
+    final i = list.indexWhere((e) => e.id == id);
+    final entry = MetadataEntry(id, value, kind: kind);
+    i < 0 ? list.add(entry) : list[i] = entry;
+  }
 
   MetadataGroup group(GroupId id) => groups.putIfAbsent(id, () => MetadataGroup(id));
-
-  void merge(Extraction o) {
-    for (final e in o.groups.entries) {
-      final g = group(e.key);
-      for (final entry in e.value.entries) {
-        if (!g.entries.any((x) => x.id == entry.id && x.label == entry.label)) {
-          g.entries.add(entry);
-        }
-      }
-    }
-    bitDepth ??= o.bitDepth;
-    hasAlpha = hasAlpha || o.hasAlpha;
-    frames = frames > o.frames ? frames : o.frames;
-    width ??= o.width;
-    height ??= o.height;
-    dpiX ??= o.dpiX;
-    dpiY ??= o.dpiY;
-    warnings.addAll(o.warnings);
-  }
 }

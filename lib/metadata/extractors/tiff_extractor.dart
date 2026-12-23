@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import '../../convert/tiff_reader.dart';
 import '../../core/byte_reader.dart';
 import '../model.dart';
 import 'exif_extractor.dart';
@@ -40,14 +41,14 @@ class _Entry {
   final int tag, type, count, valueOffsetPos;
 }
 
-Future<Extraction> extractTiff(Uint8List b) async {
-  final out = Extraction();
+Future<Extraction> extractTiff(Uint8List b, [Extraction? into]) async {
+  final out = into ?? Extraction();
   final image = out.group(GroupId.image);
   final r = ByteReader(b, endian: b[0] == 0x49 ? Endian.little : Endian.big);
   r.pos = 4;
   var ifd = r.u32();
   final pages = <String>[];
-  var pageCount = 0;
+  var pageCount = 0, realPages = 0, orientation = 1;
   final seen = <int>{};
 
   const typeSize = {1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 6: 1, 7: 1, 8: 2, 9: 4, 10: 8, 11: 4, 12: 8};
@@ -113,7 +114,10 @@ Future<Extraction> extractTiff(Uint8List b) async {
     final w = one(256)?.toInt();
     final h = one(257)?.toInt();
     final comp = one(259)?.toInt();
-    final isThumbnailPage = (one(254)?.toInt() ?? 0) & 1 == 1;
+    // Small copies and masks belong to a page; they are not pages of their own.
+    final kind = one(254)?.toInt() ?? 0;
+    final isThumbnailPage = kind & 1 == 1;
+    if (pageCount == 0 || kind & 5 == 0) realPages++;
     if (pageCount < 40) {
       pages.add('${w ?? '?'} × ${h ?? '?'} px · ${_compression[comp] ?? comp ?? '?'}${isThumbnailPage ? ' · reduced-resolution' : ''}');
     }
@@ -125,8 +129,9 @@ Future<Extraction> extractTiff(Uint8List b) async {
       final spp = one(277)?.toInt() ?? 1;
       final photo = one(262)?.toInt();
       final extra = entries[338] == null ? <num>[] : numbers(entries[338]!);
+      orientation = one(274)?.toInt() ?? 1;
       final sf = one(339)?.toInt() ?? 1;
-      out.bitDepth = bits.isEmpty ? 8 : bits.reduce((a, b) => a > b ? a : b).toInt();
+      out.bitDepth = bits.isEmpty ? 1 : bits.reduce((a, b) => a > b ? a : b).toInt();
       out.hasAlpha = extra.any((v) => v == 1 || v == 2);
       out.colorModel = switch (photo) {
         0 || 1 => ColorModel.gray,
@@ -135,10 +140,17 @@ Future<Extraction> extractTiff(Uint8List b) async {
         _ => ColorModel.other,
       };
       if (sf == 3) out.bitDepth = 32; // floating point: not convertible
-      image.add('bit_depth', bits.isEmpty ? null : bits.toSet().length == 1 ? '${bits.first}' : bits.join('+'));
+      try {
+        final layout = TiffLayout.parse(b);
+        out.unusedChannels = layout.hasUnusedSamples;
+        out.hasAlpha = layout.alphaSample != null;
+      } on TiffReadException {
+        out.unsupportedVariant = true;
+      }
+      image.add('bit_depth', bits.isEmpty ? '1' : bits.toSet().length == 1 ? '${bits.first}' : bits.join('+'));
       image.add('channels', '$spp');
       image.add('color_mode', _photometric[photo] ?? photo);
-      image.add('alpha', extra.any((v) => v == 1 || v == 2) ? 'true' : 'false', kind: EntryKind.bool);
+      image.add('alpha', out.hasAlpha ? 'true' : 'false', kind: EntryKind.bool);
       image.add('compression', _compression[comp] ?? comp);
       image.add('sample_format', switch (sf) { 1 => 'Unsigned integer', 2 => 'Signed integer', 3 => 'Floating point', _ => null });
       image.add('planar', one(284) == 2 ? 'Separate planes' : 'Chunky');
@@ -179,7 +191,7 @@ Future<Extraction> extractTiff(Uint8List b) async {
   }
 
   if (pageCount > 1) {
-    out.frames = pageCount;
+    out.frames = realPages;
     image.add('pages', '$pageCount');
     final a = out.group(GroupId.animation);
     for (var i = 0; i < pages.length; i++) {
@@ -187,5 +199,6 @@ Future<Extraction> extractTiff(Uint8List b) async {
     }
   }
   await extractExif(b, out);
+  out.orientation = orientation >= 1 && orientation <= 8 ? orientation : 1;
   return out;
 }

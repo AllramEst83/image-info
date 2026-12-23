@@ -115,7 +115,7 @@ void main() {
     final p = prev.getPixel(0, 0);
     expect((p.r, p.g, p.b), (10, 20, 30));
 
-    final thumbs = await loadLayerThumbnails(r.path, r.layers, r.psdDepth!, r.psdMode!);
+    final thumbs = await loadLayerThumbnails(r.path, r.layers, r.psdDepth!, r.psdMode!).result;
     final inner = group.children.first;
     final t = img.decodePng(thumbs[inner.index]!)!;
     expect((t.width, t.height), (2, 2));

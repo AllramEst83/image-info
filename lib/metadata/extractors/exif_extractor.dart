@@ -32,8 +32,42 @@ String _trimNum(double v, [int digits = 1]) {
   return s.contains('.') ? s.replaceFirst(RegExp(r'\.?0+$'), '') : s;
 }
 
-/// Reads EXIF/GPS from a JPEG, TIFF, HEIC file or a raw TIFF-structured EXIF block.
-Future<void> extractExif(Uint8List bytes, Extraction out) async {
+/// Finds the TIFF-structured block after an "Exif\0\0" marker, or null.
+Uint8List? stripExifHeader(Uint8List b) {
+  if (b.length < 14 || b[0] != 0x45 || b[1] != 0x78 || b[2] != 0x69 || b[3] != 0x66) return null;
+  return Uint8List.sublistView(b, 6);
+}
+
+/// The exif package follows the chain of directories without checking for loops, which would
+/// hang the app. Returns the bytes, with the link that closes a loop removed.
+Uint8List? _withoutLoops(Uint8List b) {
+  if (b.length < 8) return null;
+  final le = b[0] == 0x49 && b[1] == 0x49 && b[2] == 0x2A && b[3] == 0;
+  final be = b[0] == 0x4D && b[1] == 0x4D && b[2] == 0 && b[3] == 0x2A;
+  if (!le && !be) return null;
+  final e = le ? Endian.little : Endian.big;
+  final d = ByteData.sublistView(b);
+  final seen = <int>{};
+  var ifd = d.getUint32(4, e);
+  while (ifd != 0 && ifd + 2 <= b.length) {
+    seen.add(ifd);
+    final link = ifd + 2 + d.getUint16(ifd, e) * 12;
+    if (link + 4 > b.length) break;
+    ifd = d.getUint32(link, e);
+    if (seen.contains(ifd) || seen.length > 1000) {
+      final copy = Uint8List.fromList(b);
+      ByteData.sublistView(copy).setUint32(link, 0);
+      return copy;
+    }
+  }
+  return b;
+}
+
+/// Reads EXIF/GPS from a TIFF file or a TIFF-structured EXIF block. Other containers must
+/// locate that block themselves.
+Future<void> extractExif(Uint8List block, Extraction out) async {
+  final bytes = _withoutLoops(block);
+  if (bytes == null) return;
   Map<String, IfdTag> tags;
   try {
     tags = await readExifFromBytes(bytes, truncateTags: false);
@@ -56,7 +90,10 @@ Future<void> extractExif(Uint8List bytes, Extraction out) async {
   final exp = _nums(tags['EXIF ExposureTime']);
   if (exp.isNotEmpty && exp.first > 0) {
     final e = exp.first;
-    cam.add('exposure', e >= 1 ? '${_trimNum(e)} s' : '1/${(1 / e).round()} s');
+    final n = (1 / e).round();
+    // 0.8 s is not "1/1 s": use a fraction only when it is close to the real value.
+    final fraction = e < 1 && n > 1 && (1 / n - e).abs() / e < 0.04;
+    cam.add('exposure', fraction ? '1/$n s' : '${_trimNum(e, 2)} s');
   }
   final f = _nums(tags['EXIF FNumber']);
   if (f.isNotEmpty) cam.add('aperture', 'f/${_trimNum(f.first)}');
@@ -81,18 +118,19 @@ Future<void> extractExif(Uint8List bytes, Extraction out) async {
   au.add('modified', _iso(s('Image DateTime')), kind: EntryKind.dateTime);
 
   out.group(GroupId.image).add('orientation', s('Image Orientation'));
+  final turned = _nums(tags['Image Orientation']);
+  if (turned.isNotEmpty && turned.first >= 1 && turned.first <= 8) out.orientation = turned.first.toInt();
 
   final cs = s('EXIF ColorSpace');
   if (cs != null) out.group(GroupId.color).add('color_space', cs);
 
   final xr = _nums(tags['Image XResolution']);
   final yr = _nums(tags['Image YResolution']);
-  final unit = s('Image ResolutionUnit') ?? '';
+  final units = _nums(tags['Image ResolutionUnit']);
+  final unit = units.isEmpty ? 2 : units.first; // inches unless stated otherwise
   double? conv(List<double> r) {
     if (r.isEmpty || r.first <= 0) return null;
-    if (unit.contains('cm') || unit.contains('centi')) return r.first * 2.54;
-    if (unit.contains('inch')) return r.first;
-    return null;
+    return unit == 3 ? r.first * 2.54 : (unit == 2 ? r.first : null);
   }
 
   out.dpiX ??= conv(xr);
@@ -114,7 +152,10 @@ Future<void> extractExif(Uint8List bytes, Extraction out) async {
     final loc = out.group(GroupId.location);
     loc.add('coordinates', '${lat.toStringAsFixed(6)}, ${lon.toStringAsFixed(6)}');
     final alt = _nums(tags['GPS GPSAltitude']);
-    if (alt.isNotEmpty) loc.add('altitude', '${_trimNum(alt.first)} m');
+    final below = _nums(tags['GPS GPSAltitudeRef']);
+    if (alt.isNotEmpty) {
+      loc.add('altitude', '${below.isNotEmpty && below.first == 1 ? '-' : ''}${_trimNum(alt.first)} m');
+    }
   }
 
   final adv = out.group(GroupId.advanced);

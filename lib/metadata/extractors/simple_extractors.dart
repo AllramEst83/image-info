@@ -1,14 +1,15 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import '../../convert/decode.dart' show bmpHasAlpha, gifFirstFrame;
 import '../../core/byte_reader.dart';
 import '../model.dart';
 import 'exif_extractor.dart';
 import 'icc_extractor.dart';
 import 'xmp_extractor.dart';
 
-Extraction extractGif(Uint8List b) {
-  final out = Extraction();
+Extraction extractGif(Uint8List b, [Extraction? into]) {
+  final out = into ?? Extraction();
   final image = out.group(GroupId.image);
   final anim = out.group(GroupId.animation);
   final r = ByteReader(b, endian: Endian.little, offset: 6);
@@ -61,14 +62,9 @@ Extraction extractGif(Uint8List b) {
           final n = r.u8();
           final id = r.ascii(n);
           if (id.startsWith('NETSCAPE')) {
-            final sn = r.u8();
-            r.skip(1);
-            loops = r.u16();
-            r.skip(sn - 3);
-            r.skip(1);
-          } else {
-            skipSub();
+            if (b[r.pos] >= 3 && b[r.pos + 1] == 1) loops = b[r.pos + 2] | (b[r.pos + 3] << 8);
           }
+          skipSub();
         } else if (label == 0xFE) {
           final c = <int>[];
           while (true) {
@@ -86,6 +82,9 @@ Extraction extractGif(Uint8List b) {
     }
   } catch (_) {}
 
+  // A picture that doesn't cover the whole canvas leaves the rest transparent.
+  final f = gifFirstFrame(b);
+  if (f != null && (f.width < out.width! || f.height < out.height!)) alpha = true;
   out.bitDepth = 8;
   out.hasAlpha = alpha;
   out.frames = frames < 1 ? 1 : frames;
@@ -98,8 +97,8 @@ Extraction extractGif(Uint8List b) {
   return out;
 }
 
-Extraction extractBmp(Uint8List b) {
-  final out = Extraction();
+Extraction extractBmp(Uint8List b, [Extraction? into]) {
+  final out = into ?? Extraction();
   final image = out.group(GroupId.image);
   final r = ByteReader(b, endian: Endian.little, offset: 14);
   final size = r.u32();
@@ -108,6 +107,7 @@ Extraction extractBmp(Uint8List b) {
     out.height = r.u16();
     r.skip(2);
     image.add('bit_depth', '${r.u16()}');
+    out.unsupportedVariant = true; // old OS/2 header
     image.add('compression', 'None');
   } else {
     out.width = r.i32();
@@ -121,11 +121,12 @@ Extraction extractBmp(Uint8List b) {
     final yp = r.i32();
     final colors = r.u32();
     out.bitDepth = 8;
-    out.hasAlpha = bpp == 32;
+    out.hasAlpha = bmpHasAlpha(b);
+    out.unsupportedVariant = comp == 4 || comp == 5 || comp > 6;
     image.add('bit_depth', '$bpp');
     const names = {0: 'None', 1: 'RLE 8-bit', 2: 'RLE 4-bit', 3: 'Bit fields', 4: 'JPEG', 5: 'PNG', 6: 'Bit fields (alpha)'};
     image.add('compression', names[comp] ?? '$comp');
-    image.add('alpha', bpp == 32 ? 'true' : 'false', kind: EntryKind.bool);
+    image.add('alpha', out.hasAlpha ? 'true' : 'false', kind: EntryKind.bool);
     image.add('row_order', h < 0 ? 'Top-down' : 'Bottom-up');
     if (colors > 0) image.add('palette', '$colors');
     if (xp > 0) out.dpiX = xp * 0.0254;
@@ -134,8 +135,8 @@ Extraction extractBmp(Uint8List b) {
   return out;
 }
 
-Future<Extraction> extractWebp(Uint8List b) async {
-  final out = Extraction();
+Future<Extraction> extractWebp(Uint8List b, [Extraction? into]) async {
+  final out = into ?? Extraction();
   final image = out.group(GroupId.image);
   final anim = out.group(GroupId.animation);
   final r = ByteReader(b, endian: Endian.little, offset: 12);
@@ -177,9 +178,7 @@ Future<Extraction> extractWebp(Uint8List b) async {
         case 'ANMF':
           frames++;
         case 'EXIF':
-          var d = body;
-          if (d.length > 6 && String.fromCharCodes(d, 0, 4) == 'Exif') d = Uint8List.sublistView(d, 6);
-          await extractExif(d, out);
+          await extractExif(stripExifHeader(body) ?? body, out);
         case 'XMP ':
           extractXmp(utf8.decode(body, allowMalformed: true), out);
         case 'ICCP':
@@ -196,27 +195,45 @@ Future<Extraction> extractWebp(Uint8List b) async {
   return out;
 }
 
-Future<Extraction> extractHeic(Uint8List b) async {
-  final out = Extraction();
-  // Largest 'ispe' box = the primary image dimensions in practice.
-  var bw = 0, bh = 0;
-  for (var i = 4; i + 20 < b.length && i < 4 * 1024 * 1024; i++) {
-    if (b[i] == 0x69 && b[i + 1] == 0x73 && b[i + 2] == 0x70 && b[i + 3] == 0x65) {
-      final d = ByteData.sublistView(b);
-      final w = d.getUint32(i + 8);
-      final h = d.getUint32(i + 12);
-      if (w * h > bw * bh) {
+Future<Extraction> extractHeic(Uint8List b, [Extraction? into]) async {
+  final out = into ?? Extraction();
+  final d = ByteData.sublistView(b);
+  // The boxes sit in the header part. The largest 'ispe' is the full picture in practice.
+  final limit = b.length < 4 * 1024 * 1024 ? b.length : 4 * 1024 * 1024;
+  var bw = 0, bh = 0, bits = 8, rotation = 0;
+  for (var i = 4; i + 20 < limit; i++) {
+    final c = b[i];
+    if (c == 0x69 && b[i + 1] == 0x73 && b[i + 2] == 0x70 && b[i + 3] == 0x65) {
+      final w = d.getUint32(i + 8), h = d.getUint32(i + 12);
+      if (w < 100000 && h < 100000 && w * h > bw * bh) {
         bw = w;
         bh = h;
       }
+    } else if (c == 0x69 && b[i + 1] == 0x72 && b[i + 2] == 0x6F && b[i + 3] == 0x74 && d.getUint32(i - 4) == 9) {
+      rotation = b[i + 4] & 3; // 'irot': quarter turns
+    } else if (c == 0x70 && b[i + 1] == 0x69 && b[i + 2] == 0x78 && b[i + 3] == 0x69 && b[i + 8] > 0) {
+      if (b[i + 9] > bits && b[i + 9] <= 16) bits = b[i + 9]; // 'pixi': bits per channel
     }
   }
   if (bw > 0) {
-    out.width = bw;
-    out.height = bh;
+    out.width = rotation.isOdd ? bh : bw;
+    out.height = rotation.isOdd ? bw : bh;
   }
-  out.bitDepth = 8;
-  out.group(GroupId.image).add('compression', 'HEVC / HEIF');
-  await extractExif(b, out);
+  out.bitDepth = bits;
+  final brand = String.fromCharCodes(b, 8, 12);
+  out.group(GroupId.image)
+    ..add('bit_depth', '$bits')
+    ..add('compression', brand == 'avif' ? 'AV1 / AVIF' : 'HEVC / HEIF');
+  // EXIF is stored as "Exif\0\0" followed by a TIFF block somewhere in the data.
+  for (var i = 12; i + 14 < b.length; i++) {
+    if (b[i] != 0x45 || b[i + 1] != 0x78 || b[i + 2] != 0x69 || b[i + 3] != 0x66 || b[i + 4] != 0 || b[i + 5] != 0) {
+      continue;
+    }
+    final m = b[i + 6];
+    if ((m == 0x49 || m == 0x4D) && b[i + 7] == m) {
+      await extractExif(Uint8List.sublistView(b, i + 6), out);
+      break;
+    }
+  }
   return out;
 }

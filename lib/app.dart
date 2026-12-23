@@ -10,6 +10,7 @@ import 'ui/screens/details_screen.dart';
 import 'ui/screens/home_screen.dart';
 
 final navigatorKey = GlobalKey<NavigatorState>();
+final messengerKey = GlobalKey<ScaffoldMessengerState>();
 
 class ImageInfoApp extends ConsumerStatefulWidget {
   const ImageInfoApp({super.key});
@@ -22,16 +23,32 @@ class _ImageInfoAppState extends ConsumerState<ImageInfoApp> {
   @override
   void initState() {
     super.initState();
-    IncomingFileChannel((f) {
-      ref.read(recentsProvider.notifier).add(f.path, f.name, f.size);
-      // The Navigator may not exist yet on a cold start from an intent.
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        navigatorKey.currentState?.push(
-          MaterialPageRoute<void>(builder: (_) => DetailsScreen(path: f.path, name: f.name)),
-        );
-      });
-      WidgetsBinding.instance.ensureVisualUpdate();
-    }).start();
+    IncomingFileChannel(
+      (f) => _whenReady(() {
+        ref.read(recentsProvider.notifier).add(f.path, f.name, f.size);
+        messengerKey.currentState?.clearSnackBars();
+        // Replace an image that is already open instead of stacking screens in memory.
+        navigatorKey.currentState
+          ?..popUntil((r) => r.isFirst)
+          ..push(MaterialPageRoute<void>(builder: (_) => DetailsScreen(path: f.path, name: f.name)));
+      }),
+      onLoading: () => _whenReady(() => _message((l) => l.incomingLoading, const Duration(minutes: 5))),
+      onError: () => _whenReady(() => _message((l) => l.incomingFailed, const Duration(seconds: 6))),
+    ).start();
+  }
+
+  // The Navigator may not exist yet on a cold start from an intent.
+  void _whenReady(void Function() action) {
+    WidgetsBinding.instance.addPostFrameCallback((_) => action());
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  void _message(String Function(AppLocalizations) text, Duration duration) {
+    final context = navigatorKey.currentContext;
+    if (context == null) return;
+    messengerKey.currentState
+      ?..clearSnackBars()
+      ..showSnackBar(SnackBar(content: Text(text(AppLocalizations.of(context))), duration: duration));
   }
 
   @override
@@ -48,6 +65,7 @@ class _ImageInfoAppState extends ConsumerState<ImageInfoApp> {
           );
       return MaterialApp(
         navigatorKey: navigatorKey,
+        scaffoldMessengerKey: messengerKey,
         onGenerateTitle: (c) => AppLocalizations.of(c).appName,
         theme: theme(Brightness.light, lightDyn),
         darkTheme: theme(Brightness.dark, darkDyn),

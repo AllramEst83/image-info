@@ -8,6 +8,7 @@ import '../../metadata/model.dart';
 import '../../print/print_calculator.dart';
 import '../../settings/settings.dart';
 import '../format.dart';
+import '../widgets/common.dart';
 import '../widgets/entry_text.dart';
 import '../widgets/kv_row.dart';
 
@@ -33,7 +34,7 @@ class MetadataTab extends ConsumerWidget {
     final l = AppLocalizations.of(context);
     final s = ref.watch(settingsProvider);
     return ListView(
-      padding: const EdgeInsets.all(12),
+      padding: listPadding(context),
       children: [for (final g in report.groups) _group(context, l, s, g)],
     );
   }

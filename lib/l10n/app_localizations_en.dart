@@ -47,6 +47,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get loading => 'Reading image…';
 
   @override
+  String get incomingLoading => 'Opening the shared file…';
+
+  @override
+  String get incomingFailed =>
+      'The shared file could not be read. Try opening it from inside the app.';
+
+  @override
   String get tryAgain => 'Try another file';
 
   @override
@@ -57,6 +64,17 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get errorGeneric => 'Could not read this file.';
+
+  @override
+  String get errorDamaged => 'This file is damaged or incomplete.';
+
+  @override
+  String get warnDamaged =>
+      'This file is damaged or incomplete. Some information may be missing.';
+
+  @override
+  String get warnNoComposite =>
+      'This PSD was saved without a merged image, so there is no reliable preview and it cannot be converted. Save it again with the merged image included (in Photoshop: Maximize Compatibility).';
 
   @override
   String get warnPsb =>
@@ -149,6 +167,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get printCustom => 'Custom size';
+
+  @override
+  String get printCustomInvalid =>
+      'Enter numbers above zero, for example 21 or 29.7.';
 
   @override
   String get printWidth => 'Width';
@@ -310,7 +332,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get convIntro =>
-      'Only lossless conversions are offered. After converting, the new file is decoded again and compared pixel by pixel with the original.';
+      'Only lossless conversions are offered. After converting, the new file is read back and compared pixel by pixel with the original.';
 
   @override
   String get convLossless => 'Lossless';
@@ -342,6 +364,34 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get reasonUnsupportedDepth => 'This bit depth is not supported.';
+
+  @override
+  String get reasonNoComposite =>
+      'This PSD was saved without a merged image, so there is nothing to convert.';
+
+  @override
+  String get reasonVariant =>
+      'This file is stored in a way that cannot be read exactly yet.';
+
+  @override
+  String get reasonTooLarge =>
+      'The image is too large for this format, or to convert safely on a phone.';
+
+  @override
+  String get noteLossySource =>
+      'JPEG files are lossy, and apps decode them with tiny differences. The result keeps the pixels as decoded here.';
+
+  @override
+  String get notePlatformDecoded =>
+      'HEIC is read by Android, which may convert its colors to sRGB. The result keeps the pixels as decoded here.';
+
+  @override
+  String get noteUnusedChannels =>
+      'Extra channels, such as saved selections, are not copied.';
+
+  @override
+  String get noteSpecialColor =>
+      'This PNG has special color settings that are not copied, so colors may look slightly different.';
 
   @override
   String get noteFlattened =>
@@ -377,10 +427,19 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get convVerified =>
-      'Verified: the new file has exactly the same pixels as the original.';
+      'Verified: read back, the new file shows exactly the same visible pixels as the original.';
 
   @override
   String get convSave => 'Save to Pictures';
+
+  @override
+  String get convSaveDownloads => 'Save to Downloads';
+
+  @override
+  String get convSaving => 'Saving…';
+
+  @override
+  String get convCancel => 'Cancel';
 
   @override
   String get convShare => 'Share';
@@ -389,7 +448,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get convInspect => 'Inspect result';
 
   @override
-  String get convSaveFailed => 'Could not save the file.';
+  String get convSaveFailed =>
+      'Could not save the file. Check that there is free space.';
+
+  @override
+  String get convSaveUnsupported =>
+      'Saving needs Android 10 or newer. Use Share instead.';
 
   @override
   String get convErrFailed => 'The conversion failed.';
@@ -407,12 +471,16 @@ class AppLocalizationsEn extends AppLocalizations {
       'GIF only supports fully transparent or fully opaque pixels.';
 
   @override
-  String get convErrBe16 =>
-      'Big-endian 16-bit TIFF files are not supported yet.';
+  String get convErrDamaged =>
+      'This file is damaged or incomplete, so it was not converted.';
 
   @override
-  String get convErrPsd =>
-      'This PSD variant cannot be converted (for example indexed color, or no merged image).';
+  String get convErrWrite =>
+      'The new file could not be written. Check that there is free space.';
+
+  @override
+  String get convErrMemory =>
+      'The conversion stopped, probably because the image needs too much memory.';
 
   @override
   String get openLanguageSettings => 'Open Android language settings';
@@ -447,6 +515,21 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String printEffective(String dpi) {
     return '$dpi DPI';
+  }
+
+  @override
+  String valueMegapixels(String value) {
+    return '$value MP';
+  }
+
+  @override
+  String valueDpi(String value) {
+    return '$value DPI';
+  }
+
+  @override
+  String valueBits(String value) {
+    return '$value bit';
   }
 
   @override

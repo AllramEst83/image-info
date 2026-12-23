@@ -93,3 +93,114 @@ Uint8List buildPsd(int w, int h, List<TestLayer> layers, {List<int> bg = const [
   }
   return out.bytes();
 }
+
+/// TIFF with full control over tags. [blocks] are the raw strips/tiles, already compressed.
+/// [tags] maps tag -> (type, values); type 5 values are numerator/denominator pairs.
+Uint8List buildTiff(List<List<int>> blocks, Map<int, (int, List<int>)> tags,
+    {bool big = false, bool tiled = false, Map<int, (int, List<int>)>? secondPage}) {
+  final e = big ? Endian.big : Endian.little;
+  final body = BytesBuilder()..add(Uint8List(8));
+  final offsets = <int>[];
+  for (final b in blocks) {
+    offsets.add(body.length);
+    body.add(b);
+    if (body.length.isOdd) body.addByte(0);
+  }
+  int writeIfd(Map<int, (int, List<int>)> t, int Function(int end) next) {
+    final slots = <int, List<int>>{};
+    const size = {1: 1, 2: 1, 3: 2, 4: 4, 5: 4, 7: 1};
+    for (final x in t.entries) {
+      final (type, v) = x.value;
+      final n = size[type]!;
+      final d = ByteData(v.length * n);
+      for (var i = 0; i < v.length; i++) {
+        n == 1 ? d.setUint8(i, v[i]) : (n == 2 ? d.setUint16(i * 2, v[i], e) : d.setUint32(i * 4, v[i], e));
+      }
+      var raw = d.buffer.asUint8List().toList();
+      if (raw.length > 4) {
+        final at = body.length;
+        body.add(raw);
+        if (body.length.isOdd) body.addByte(0);
+        raw = (ByteData(4)..setUint32(0, at, e)).buffer.asUint8List();
+      }
+      slots[x.key] = [...raw, 0, 0, 0, 0].sublist(0, 4);
+    }
+    final at = body.length;
+    final keys = t.keys.toList()..sort();
+    final d = ByteData(2 + keys.length * 12 + 4)..setUint16(0, keys.length, e);
+    for (var i = 0; i < keys.length; i++) {
+      final (type, v) = t[keys[i]]!;
+      final o = 2 + i * 12;
+      d
+        ..setUint16(o, keys[i], e)
+        ..setUint16(o + 2, type, e)
+        ..setUint32(o + 4, type == 5 ? v.length ~/ 2 : v.length, e);
+      for (var k = 0; k < 4; k++) {
+        d.setUint8(o + 8 + k, slots[keys[i]]![k]);
+      }
+    }
+    d.setUint32(2 + keys.length * 12, next(at), e);
+    body.add(d.buffer.asUint8List());
+    return at;
+  }
+
+  final second = secondPage == null ? 0 : writeIfd(secondPage, (_) => 0);
+  final first = writeIfd({
+    ...tags,
+    tiled ? 324 : 273: (4, offsets),
+    tiled ? 325 : 279: (4, [for (final b in blocks) b.length]),
+  }, (_) => second);
+  final out = body.toBytes();
+  out.setAll(0, big ? [0x4D, 0x4D, 0, 42] : [0x49, 0x49, 42, 0]);
+  ByteData.sublistView(out).setUint32(4, first, e);
+  return out;
+}
+
+/// Plain TIFF-flavoured LZW encoder, written separately from the decoder under test.
+Uint8List lzwEncode(List<int> data) {
+  final out = BytesBuilder();
+  var acc = 0, n = 0, width = 9;
+  void put(int code) {
+    acc = (acc << width) | code;
+    n += width;
+    while (n >= 8) {
+      out.addByte((acc >> (n - 8)) & 0xFF);
+      n -= 8;
+    }
+    acc &= (1 << n) - 1;
+  }
+
+  var table = <String, int>{};
+  var next = 258;
+  void reset() {
+    table = {for (var i = 0; i < 256; i++) String.fromCharCode(i): i};
+    next = 258;
+  }
+
+  reset();
+  put(256);
+  var w = '';
+  for (final b in data) {
+    final wc = w + String.fromCharCode(b);
+    if (table.containsKey(wc)) {
+      w = wc;
+      continue;
+    }
+    put(table[w]!);
+    table[wc] = next++;
+    if (next == 512 || next == 1024 || next == 2048) width++;
+    if (next == 4094) {
+      put(256);
+      reset();
+      width = 9;
+    }
+    w = String.fromCharCode(b);
+  }
+  if (w.isNotEmpty) put(table[w]!);
+  // The decoder has added one more entry by now, which can widen the final code.
+  next++;
+  if (next == 512 || next == 1024 || next == 2048) width++;
+  put(257);
+  if (n > 0) out.addByte((acc << (8 - n)) & 0xFF);
+  return out.toBytes();
+}

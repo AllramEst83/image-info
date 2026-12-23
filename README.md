@@ -4,7 +4,7 @@ Android app (Flutter) that shows all the metadata of an image in grouped, readab
 PSD layer trees with thumbnails, and which print sizes the image is good (or not good) for.
 
 - Package: `se.codedbykay.imageinfo` (Android only)
-- Formats: PNG, TIFF, PSD, JPEG, WebP, GIF, BMP; HEIC (metadata only)
+- Formats: PNG, TIFF, PSD, JPEG, WebP, GIF, BMP; HEIC (metadata and conversion source; Android decodes the pixels)
 - Not supported: PSB, KRA, ORA. Not converted yet: CMYK and animated/multi-page files; JPEG and HEIC are never a conversion target (lossy)
 - Fully offline: no INTERNET permission, nothing is uploaded
 
@@ -13,7 +13,7 @@ PSD layer trees with thumbnails, and which print sizes the image is good (or not
 - **Metadata**: grouped cards (File, Image, Resolution, Color, Camera, Location, Authoring, Text, Animation, Advanced raw tags); long-press a row to copy; share the report as text
 - **Layers** (PSD): group tree, per-layer thumbnails, blend mode, opacity, visibility, bounds
 - **Print**: effective DPI and rating per paper size (ISO, US, photo), fill/fit modes, custom size
-- **Convert**: lossless conversion between PNG, TIFF, PSD, WebP, BMP and GIF (sources also JPEG and HEIC). Every result is decoded again and compared pixel by pixel; if it is not identical the file is discarded. Save to `Pictures/Image Info` (PSD to `Download/Image Info`), share, or inspect the result. Bulk conversion is planned: the engine converts one file per call, so a batch is a loop over it
+- **Convert**: lossless conversion between PNG, TIFF, PSD, WebP, BMP and GIF (sources also JPEG and HEIC). Every result is read back from storage and compared pixel by pixel; if the visible pixels are not identical the file is discarded. Files that cannot be read exactly (damaged, unusual variants, PSD without a merged image) are refused with an explanation. Save to `Pictures/Image Info` (PSD to `Download/Image Info`), share, or inspect the result. One file at a time
 - **Settings**: units, DPI thresholds, paper sets, theme/dynamic color, raw tags, recent files
 - Opens files from the picker or via "Open with" / Share from other apps
 
@@ -31,17 +31,17 @@ This Flutter version uses `package:material_ui/material_ui.dart` instead of the 
 
 ## Layout
 ```
-lib/core/       byte reader, format detection (magic bytes)
+lib/core/       byte reader, format detection (magic bytes), cancellable background worker, capped inflate, resampling
 lib/metadata/   model, metadata_service (runs in an isolate), extractors/ per format
 lib/print/      paper sizes and DPI/rating math
-lib/convert/    lossless conversion: raster model, readers (psd_reader), writers (TIFF, PSD, PNG, WebP, BMP, GIF), plan (what is possible), convert_service
+lib/convert/    lossless conversion: raster model, readers (tiff_reader, psd_reader), writers (TIFF, PSD, PNG, WebP, BMP, GIF), plan (what is possible), convert_service
 lib/settings/   settings + Riverpod controller (SharedPreferences)
 lib/recents/    recent files
 lib/platform/   MethodChannel for incoming Android intents
 lib/ui/         screens/ (home, details tabs, settings) and widgets/
 android/.../MainActivity.kt   VIEW/SEND intent handling, copies content:// URIs to cache
 tool/           gen_l10n.py (ARB generator), make_samples.dart (sample files)
-test/           parser tests with synthetic PNG/TIFF/JPEG/PSD, print math, conversion matrix
+test/           parsers, conversion matrix, TIFF variants, files as other apps write them, damaged files, screens
 ```
 
 ## Strings / languages

@@ -8,10 +8,12 @@ import '../../convert/convert_service.dart';
 import '../../convert/plan.dart';
 import '../../convert/writers.dart' show ConvertException;
 import '../../core/format_detector.dart';
+import '../../core/worker.dart';
 import '../../l10n/app_localizations.dart';
 import '../../metadata/model.dart';
 import '../../platform/files_channel.dart';
 import '../format.dart';
+import '../widgets/common.dart';
 import '../widgets/kv_row.dart';
 import 'details_screen.dart';
 
@@ -23,6 +25,13 @@ String _reasonText(AppLocalizations l, PlanReason r) => switch (r) {
       PlanReason.animated => l.reasonAnimated,
       PlanReason.depthTooHigh => l.reasonDepthTooHigh,
       PlanReason.unsupportedDepth => l.reasonUnsupportedDepth,
+      PlanReason.noComposite => l.reasonNoComposite,
+      PlanReason.unsupportedVariant => l.reasonVariant,
+      PlanReason.tooLarge => l.reasonTooLarge,
+      PlanReason.lossySource => l.noteLossySource,
+      PlanReason.platformDecoded => l.notePlatformDecoded,
+      PlanReason.unusedChannels => l.noteUnusedChannels,
+      PlanReason.specialColor => l.noteSpecialColor,
       PlanReason.flattened => l.noteFlattened,
       PlanReason.gifPalette => l.noteGifPalette,
       PlanReason.bmpAlpha => l.noteBmpAlpha,
@@ -36,11 +45,15 @@ String _errorText(AppLocalizations l, Object e) {
       'verify_failed' => l.convErrVerify,
       'too_many_colors' => l.convErrTooManyColors,
       'semi_alpha' => l.convErrSemiAlpha,
-      'tiff_be16' => l.convErrBe16,
-      final c when c.startsWith('psd_') => l.convErrPsd,
+      'damaged' => l.convErrDamaged,
+      'unsupported' => l.reasonVariant,
+      'no_composite' => l.reasonNoComposite,
+      'depth' => l.reasonDepthTooHigh,
+      'write_failed' => l.convErrWrite,
       _ => l.convErrFailed,
     };
   }
+  if (e is WorkerException || e is OutOfMemoryError) return l.convErrMemory;
   return l.convErrFailed;
 }
 
@@ -58,7 +71,9 @@ class _ConvertTabState extends State<ConvertTab> with AutomaticKeepAliveClientMi
   ConvertResult? _result;
   Object? _error;
   String? _savedTo;
-  bool _saveFailed = false;
+  bool _saving = false;
+  String? _saveError; // null, 'failed' or 'unsupported'
+  Conversion? _running;
 
   @override
   bool get wantKeepAlive => true;
@@ -80,19 +95,41 @@ class _ConvertTabState extends State<ConvertTab> with AutomaticKeepAliveClientMi
     return i > 0 ? n.substring(0, i) : n;
   }
 
+  @override
+  void dispose() {
+    _running?.cancel();
+    super.dispose();
+  }
+
+  void _clearOutcome() {
+    _result = null;
+    _error = null;
+    _savedTo = null;
+    _saveError = null;
+  }
+
+  void _select(ImageFormat? t) {
+    if (_busy || t == null || t == _target) return;
+    setState(() {
+      _target = t;
+      _clearOutcome(); // it belonged to the previous format
+    });
+  }
+
   Future<void> _convert() async {
     final r = widget.report;
     final target = _target!;
+    final previous = _result?.path;
     setState(() {
       _busy = true;
-      _result = null;
-      _error = null;
-      _savedTo = null;
-      _saveFailed = false;
+      _clearOutcome();
     });
     try {
       final dir = await getTemporaryDirectory();
-      final res = await convertImage(ConvertRequest(
+      if (!mounted) return;
+      if (previous != null) await File(previous).delete().catchError((_) => File(previous));
+      final heic = r.format == ImageFormat.heic; // Android decides the final size of these
+      final job = _running = Conversion(ConvertRequest(
         sourcePath: r.path,
         sourceFormat: r.format,
         target: target,
@@ -100,23 +137,42 @@ class _ConvertTabState extends State<ConvertTab> with AutomaticKeepAliveClientMi
         baseName: _baseName,
         dpiX: r.dpiX,
         dpiY: r.dpiY,
+        orientation: r.orientation,
+        expectedWidth: heic ? null : r.width,
+        expectedHeight: heic ? null : r.height,
       ));
+      if (!mounted) job.cancel();
+      final res = await job.result;
       if (mounted) setState(() => _result = res);
     } catch (e) {
-      if (mounted) setState(() => _error = e);
+      final cancelled = e is WorkerException && e.reason == 'cancelled';
+      if (mounted && !cancelled) setState(() => _error = e);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
   Future<void> _save() async {
+    if (_saving || _savedTo != null) return;
     final res = _result!;
-    final name = res.path.split(Platform.pathSeparator).last;
-    final saved = await FilesChannel.saveImage(res.path, name, _target!.mime);
+    // Not the name of the cached file, which may already carry a number of its own.
+    final name = '${safeBaseName(_baseName)}.${extensionFor(res.target)}';
+    setState(() {
+      _saving = true;
+      _saveError = null;
+    });
+    String? location, error;
+    try {
+      location = (await FilesChannel.saveImage(res.path, name, res.target.mime)).location;
+    } on SaveException catch (e) {
+      error = e.reason;
+    }
     if (!mounted) return;
     setState(() {
-      _savedTo = saved?.location;
-      _saveFailed = saved == null;
+      _saving = false;
+      if (_result != res) return; // the user moved on to another format
+      _savedTo = location;
+      _saveError = error;
     });
   }
 
@@ -129,7 +185,7 @@ class _ConvertTabState extends State<ConvertTab> with AutomaticKeepAliveClientMi
     final plan = _target == null ? null : planConversion(report, _target!);
 
     return ListView(
-      padding: const EdgeInsets.all(12),
+      padding: listPadding(context),
       children: [
         SectionCard(
           icon: Icons.swap_horiz,
@@ -141,7 +197,7 @@ class _ConvertTabState extends State<ConvertTab> with AutomaticKeepAliveClientMi
             ),
             RadioGroup<ImageFormat>(
               groupValue: _target,
-              onChanged: (v) => _busy ? null : setState(() => _target = v),
+              onChanged: _select,
               child: Column(children: [
                 for (final t in conversionTargets) _targetTile(context, l, t),
               ]),
@@ -192,6 +248,10 @@ class _ConvertTabState extends State<ConvertTab> with AutomaticKeepAliveClientMi
                 Text(l.converting),
                 const SizedBox(height: 12),
                 const LinearProgressIndicator(),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton(onPressed: () => _running?.cancel(), child: Text(l.convCancel)),
+                ),
               ]),
             ),
           ),
@@ -260,7 +320,11 @@ class _ConvertTabState extends State<ConvertTab> with AutomaticKeepAliveClientMi
           Text(l.convVerified, style: TextStyle(fontSize: 13, color: cs.onSecondaryContainer)),
           const SizedBox(height: 12),
           Wrap(spacing: 8, runSpacing: 8, children: [
-            FilledButton.icon(onPressed: _save, icon: const Icon(Icons.download), label: Text(l.convSave)),
+            FilledButton.icon(
+              onPressed: _saving || _savedTo != null ? null : _save,
+              icon: Icon(_savedTo != null ? Icons.check : Icons.download),
+              label: Text(_saving ? l.convSaving : (res.target == ImageFormat.psd ? l.convSaveDownloads : l.convSave)),
+            ),
             OutlinedButton.icon(
               onPressed: () => SharePlus.instance.share(ShareParams(files: [XFile(res.path)])),
               icon: const Icon(Icons.ios_share),
@@ -277,9 +341,9 @@ class _ConvertTabState extends State<ConvertTab> with AutomaticKeepAliveClientMi
             const SizedBox(height: 8),
             Text(l.convSavedTo(_savedTo!), style: TextStyle(color: cs.onSecondaryContainer)),
           ],
-          if (_saveFailed) ...[
+          if (_saveError != null) ...[
             const SizedBox(height: 8),
-            Text(l.convSaveFailed, style: TextStyle(color: cs.error)),
+            Text(_saveError == 'unsupported' ? l.convSaveUnsupported : l.convSaveFailed, style: TextStyle(color: cs.error)),
           ],
         ]),
       ),

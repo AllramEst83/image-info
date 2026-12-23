@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/app_localizations.dart';
+import '../../core/worker.dart';
 import '../../metadata/metadata_service.dart';
 import '../../metadata/model.dart';
 import '../widgets/common.dart';
@@ -41,6 +42,7 @@ class _LayersTabState extends State<LayersTab> with AutomaticKeepAliveClientMixi
   bool _loading = true;
   final _collapsed = <LayerNode>{};
   bool _init = false;
+  Worker<Map<int, Uint8List>>? _job;
 
   @override
   bool get wantKeepAlive => true;
@@ -53,12 +55,19 @@ class _LayersTabState extends State<LayersTab> with AutomaticKeepAliveClientMixi
     if (r.size > 400 * 1024 * 1024 || r.psdDepth == null) {
       _loading = false;
     } else {
-      loadLayerThumbnails(r.path, r.layers, r.psdDepth!, r.psdMode ?? 3).then((m) {
+      final job = _job = loadLayerThumbnails(r.path, r.layers, r.psdDepth!, r.psdMode ?? 3);
+      job.result.then((m) {
         if (mounted) setState(() => (_thumbs = m, _loading = false));
       }).catchError((_) {
         if (mounted) setState(() => _loading = false);
       });
     }
+  }
+
+  @override
+  void dispose() {
+    _job?.cancel();
+    super.dispose();
   }
 
   void _collectClosed(List<LayerNode> ls) {
@@ -109,7 +118,7 @@ class _LayersTabState extends State<LayersTab> with AutomaticKeepAliveClientMixi
       ),
       Expanded(
         child: ListView.builder(
-          padding: const EdgeInsets.only(bottom: 24),
+          padding: listPadding(context, const EdgeInsets.only(bottom: 24)),
           itemCount: rows.length,
           itemBuilder: (context, i) {
             final (n, depth) = rows[i];
@@ -146,6 +155,7 @@ class _LayersTabState extends State<LayersTab> with AutomaticKeepAliveClientMixi
                     ),
                   ),
                   Icon(n.visible ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+                      semanticLabel: n.visible ? l.layerVisible : l.layerHidden,
                       size: 20, color: cs.onSurfaceVariant),
                 ]),
               ),
@@ -171,7 +181,7 @@ class _LayersTabState extends State<LayersTab> with AutomaticKeepAliveClientMixi
         maxChildSize: 0.9,
         builder: (context, controller) => ListView(
           controller: controller,
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+          padding: listPadding(context, const EdgeInsets.fromLTRB(20, 0, 20, 24)),
           children: [
             Text(n.name, style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: 12),

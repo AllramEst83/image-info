@@ -11,10 +11,15 @@ import '../format.dart';
 import '../widgets/common.dart';
 import '../widgets/kv_row.dart';
 
-/// Largest paper (by area) that still reaches at least a "good" rating.
+/// Share of the image cropped, or of the paper left empty, that still counts as a normal print.
+const _maxWaste = 25.0;
+
+/// Largest paper (by area) that still reaches at least a "good" rating. Sizes that would crop
+/// away much of the image are only suggested when nothing fits better.
 PrintResult? bestPrint(ImageReport r, AppSettings s) {
   if (r.width == null || r.height == null) return null;
-  PrintResult? best;
+  PrintResult? best, wasteful;
+  bool larger(PrintResult a, PrintResult? b) => b == null || a.widthMm * a.heightMm > b.widthMm * b.heightMm;
   for (final p in allPapers.where((p) => s.sets.contains(p.set))) {
     final res = evaluate(
       imgW: r.width!,
@@ -26,9 +31,13 @@ PrintResult? bestPrint(ImageReport r, AppSettings s) {
       thresholds: s.thresholds,
     );
     if (res.rating.index > Rating.good.index) continue;
-    if (best == null || res.widthMm * res.heightMm > best.widthMm * best.heightMm) best = res;
+    if (res.cropPercent > _maxWaste || res.borderPercent > _maxWaste) {
+      if (larger(res, wasteful)) wasteful = res;
+    } else if (larger(res, best)) {
+      best = res;
+    }
   }
-  return best;
+  return best ?? wasteful;
 }
 
 class OverviewTab extends ConsumerWidget {
@@ -50,6 +59,8 @@ class OverviewTab extends ConsumerWidget {
     final warnings = <String>[
       for (final w in report.warnings)
         switch (w) {
+          'damaged' => l.warnDamaged,
+          'no_composite' => l.warnNoComposite,
           'psb' => l.warnPsb,
           'layers_failed' => l.warnLayersFailed,
           'preview_failed' => l.warnPreviewFailed,
@@ -62,7 +73,7 @@ class OverviewTab extends ConsumerWidget {
     final hasPrintTab = report.width != null && report.height != null;
 
     return ListView(
-      padding: const EdgeInsets.all(12),
+      padding: listPadding(context),
       children: [
         ReportPreview(report),
         const SizedBox(height: 12),
@@ -83,14 +94,14 @@ class OverviewTab extends ConsumerWidget {
             if (value(GroupId.image, 'dimensions') != null)
               KvRow(entryLabel(l, 'dimensions')!, value(GroupId.image, 'dimensions')!),
             if (value(GroupId.image, 'megapixels') != null)
-              KvRow(entryLabel(l, 'megapixels')!, '${value(GroupId.image, 'megapixels')!} MP'),
+              KvRow(entryLabel(l, 'megapixels')!, l.valueMegapixels(value(GroupId.image, 'megapixels')!)),
             KvRow(entryLabel(l, 'file_size')!, formatBytesShort(report.size, l.localeName)),
             if (value(GroupId.resolution, 'dpi') != null)
-              KvRow(entryLabel(l, 'dpi')!, '${value(GroupId.resolution, 'dpi')!} DPI'),
+              KvRow(entryLabel(l, 'dpi')!, l.valueDpi(value(GroupId.resolution, 'dpi')!)),
             if (value(GroupId.image, 'color_mode') != null)
               KvRow(entryLabel(l, 'color_mode')!, value(GroupId.image, 'color_mode')!),
             if (value(GroupId.image, 'bit_depth') != null)
-              KvRow(entryLabel(l, 'bit_depth')!, '${value(GroupId.image, 'bit_depth')!} bit'),
+              KvRow(entryLabel(l, 'bit_depth')!, l.valueBits(value(GroupId.image, 'bit_depth')!)),
             if (report.hasLayers)
               KvRow(entryLabel(l, 'layers')!, l.layerCount(int.tryParse(value(GroupId.image, 'layers') ?? '') ?? report.layerCount)),
             if (value(GroupId.authoring, 'software') != null)
@@ -111,7 +122,7 @@ class OverviewTab extends ConsumerWidget {
                     Expanded(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Text(best.name, style: Theme.of(context).textTheme.titleMedium),
-                        Text('${formatSize(l, best.widthMm, best.heightMm, s.units)} · ${l.printEffective(best.dpi.round().toString())}',
+                        Text('${formatSize(l, best.widthMm, best.heightMm, s.units)} · ${l.printEffective(best.dpi.round().toString())} · ${fitNote(l, best)}',
                             style: TextStyle(color: cs.onSurfaceVariant)),
                       ]),
                     ),

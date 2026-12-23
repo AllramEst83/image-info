@@ -1,8 +1,8 @@
-import 'dart:io';
 import 'dart:typed_data';
 
 import '../core/byte_reader.dart';
-import '../metadata/extractors/psd_pixels.dart' show bytesPerSample;
+import '../core/inflate.dart';
+import '../metadata/extractors/psd_pixels.dart' show PsdVersionInfo, bytesPerSample, psdDpi;
 import 'raster.dart';
 
 class PsdReadException implements Exception {
@@ -11,7 +11,16 @@ class PsdReadException implements Exception {
 }
 
 /// Decodes the merged (composite) image of a PSD at full size and full bit depth.
+/// Throws when the file is incomplete or has no usable merged image.
 Raster decodePsdComposite(Uint8List b) {
+  try {
+    return _decode(b);
+  } on RangeError {
+    throw PsdReadException('truncated');
+  }
+}
+
+Raster _decode(Uint8List b) {
   final r = ByteReader(b);
   if (r.ascii(4) != '8BPS') throw PsdReadException('not_psd');
   if (r.u16() != 1) throw PsdReadException('psb');
@@ -32,6 +41,7 @@ Raster decodePsdComposite(Uint8List b) {
   final resEnd = r.pos + resLen;
   double? dx, dy;
   Uint8List? icc;
+  PsdVersionInfo? version;
   while (r.pos + 12 <= resEnd) {
     if (r.ascii(4) != '8BIM') break;
     final id = r.u16();
@@ -41,20 +51,16 @@ Raster decodePsdComposite(Uint8List b) {
     final start = r.pos;
     if (start + len > resEnd) break;
     if (id == 0x03ED) {
-      final c = ByteReader(b, offset: start);
-      final hr = c.u32() / 65536;
-      final hu = c.u16();
-      c.skip(2);
-      final vr = c.u32() / 65536;
-      final vu = c.u16();
-      dx = hu == 1 ? hr : (hu == 2 ? hr * 2.54 : null);
-      dy = vu == 1 ? vr : (vu == 2 ? vr * 2.54 : null);
+      (dx, dy) = psdDpi(Uint8List.sublistView(b, start, start + len));
+    } else if (id == 0x0421) {
+      version = PsdVersionInfo.parse(Uint8List.sublistView(b, start, start + len));
     } else if (id == 0x040F) {
       icc = Uint8List.fromList(b.sublist(start, start + len));
     }
     r.pos = start + len + (len & 1);
   }
   r.pos = resEnd;
+  if (version != null && !version.hasMergedImage) throw PsdReadException('no_composite');
 
   // Layer & mask info: only needed to know whether channel 4 is real transparency.
   final lmLen = r.u32();
@@ -104,8 +110,9 @@ Raster decodePsdComposite(Uint8List b) {
     }
   } else if (comp == 2 || comp == 3) {
     // Whole composite is one zlib stream, channels one after another.
-    final all = Uint8List.fromList(ZLibDecoder().convert(Uint8List.sublistView(b, r.pos)));
     final planeBytes = w * h * bps;
+    final all = inflateLimited(Uint8List.sublistView(b, r.pos), planeBytes * channels).bytes;
+    if (all.length < planeBytes * count) throw PsdReadException('truncated');
     for (var k = 0; k < count; k++) {
       final plane = Uint8List.fromList(all.sublist(k * planeBytes, (k + 1) * planeBytes));
       if (comp == 3) _unpredict(plane, w, h, bps);
@@ -126,7 +133,39 @@ Raster decodePsdComposite(Uint8List b) {
     }
   }
   // Gray mode with alpha => 2 channels; RGB with alpha => 4.
-  return Raster(width: w, height: h, bits: depth, channels: nc, data: out, icc: icc, dpiX: dx, dpiY: dy);
+  final raster = Raster(width: w, height: h, bits: depth, channels: nc, data: out, icc: icc, dpiX: dx, dpiY: dy);
+  if (version?.isPhotoshop ?? false) removeWhiteMatte(raster);
+  return raster;
+}
+
+/// Photoshop stores the merged image of a transparent document blended onto white. This
+/// undoes it, but only if every pixel fits that pattern, since other apps don't do this.
+void removeWhiteMatte(Raster r) {
+  if (!r.hasAlpha) return;
+  final d = r.data;
+  final nc = r.channels, bps = r.bytesPerSample, max = (1 << r.bits) - 1;
+  final n = r.width * r.height;
+  int rd(int i) => bps == 1 ? d[i] : (d[i * 2] << 8) | d[i * 2 + 1];
+  for (var i = 0; i < n; i++) {
+    final o = i * nc, a = rd(o + nc - 1);
+    if (a == max) continue;
+    for (var c = 0; c < nc - 1; c++) {
+      if (rd(o + c) < max - a - 1) return;
+    }
+  }
+  for (var i = 0; i < n; i++) {
+    final o = i * nc, a = rd(o + nc - 1);
+    if (a == max || a == 0) continue;
+    for (var c = 0; c < nc - 1; c++) {
+      final v = (((rd(o + c) - (max - a)) * max + a ~/ 2) ~/ a).clamp(0, max);
+      if (bps == 1) {
+        d[o + c] = v;
+      } else {
+        d[(o + c) * 2] = v >> 8;
+        d[(o + c) * 2 + 1] = v & 0xFF;
+      }
+    }
+  }
 }
 
 Uint8List _unpackPlane(Uint8List src, int pos, List<int> rowLens, int w, int h, int bps) {
@@ -134,6 +173,7 @@ Uint8List _unpackPlane(Uint8List src, int pos, List<int> rowLens, int w, int h, 
   final rowBytes = w * bps;
   for (var y = 0; y < h; y++) {
     final end = pos + rowLens[y];
+    if (end > src.length) throw PsdReadException('truncated');
     var o = y * rowBytes;
     final rowEnd = o + rowBytes;
     var p = pos;
@@ -152,6 +192,7 @@ Uint8List _unpackPlane(Uint8List src, int pos, List<int> rowLens, int w, int h, 
         }
       }
     }
+    if (o < rowEnd) throw PsdReadException('truncated');
     pos = end;
   }
   return out;

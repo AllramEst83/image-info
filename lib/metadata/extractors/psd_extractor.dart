@@ -2,7 +2,10 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import '../../convert/psd_reader.dart' show removeWhiteMatte;
+import '../../convert/raster.dart';
 import '../../core/byte_reader.dart';
+import '../../core/resample.dart';
 import '../model.dart';
 import 'exif_extractor.dart';
 import 'icc_extractor.dart';
@@ -67,6 +70,7 @@ class _Raw {
   int top = 0, left = 0, bottom = 0, right = 0;
   final channels = <ChannelRef>[];
   String blend = 'norm';
+  String? dividerBlend;
   int opacity = 255, flags = 0;
   bool clipping = false, hasMask = false;
   String name = '';
@@ -76,8 +80,8 @@ class _Raw {
   final keys = <String>{};
 }
 
-Future<PsdResult> parsePsd(Uint8List b) async {
-  final out = Extraction();
+Future<PsdResult> parsePsd(Uint8List b, [Extraction? into]) async {
+  final out = into ?? Extraction();
   final r = ByteReader(b);
   r.skip(4);
   final version = r.u16();
@@ -111,6 +115,7 @@ Future<PsdResult> parsePsd(Uint8List b) async {
   final resLen = r.u32();
   final resEnd = r.pos + resLen;
   Uint8List? thumbJpeg;
+  PsdVersionInfo? info;
   try {
     while (r.pos + 12 <= resEnd) {
       final sig = r.ascii(4);
@@ -122,17 +127,12 @@ Future<PsdResult> parsePsd(Uint8List b) async {
       final start = r.pos;
       if (start + len > resEnd) break;
       final d = Uint8List.sublistView(b, start, start + len);
-      switch (id) {
+      try {
+        switch (id) {
         case 0x03ED:
-          final c = ByteReader(d);
-          final h = c.u32() / 65536;
-          final hu = c.u16();
-          c.skip(2);
-          final v = c.u32() / 65536;
-          final vu = c.u16();
-          double? dpi(double x, int u) => x <= 0 ? null : (u == 1 ? x : u == 2 ? x * 2.54 : null);
-          out.dpiX = dpi(h, hu);
-          out.dpiY = dpi(v, vu);
+          final (x, y) = psdDpi(d);
+          out.dpiX = x;
+          out.dpiY = y;
         case 0x040F:
           extractIcc(d, out);
         case 0x0424:
@@ -144,18 +144,22 @@ Future<PsdResult> parsePsd(Uint8List b) async {
             thumbJpeg = Uint8List.fromList(d.sublist(28));
           }
         case 0x0421:
-          final c = ByteReader(d);
-          c.skip(5);
-          final writer = c.utf16be(c.u32());
-          final reader = c.utf16be(c.u32());
+          info = PsdVersionInfo.parse(d);
           out.group(GroupId.authoring)
-            ..add('psd_writer', writer)
-            ..add('psd_reader', reader);
+            ..add('psd_writer', info?.writer)
+            ..add('psd_reader', info?.reader);
+        }
+      } catch (_) {
+        // One damaged resource must not hide the ones after it.
       }
       r.pos = start + len + (len & 1);
     }
   } catch (_) {}
   r.pos = resEnd;
+  if (info != null && !info.hasMergedImage) {
+    out.noComposite = true;
+    out.warnings.add('no_composite');
+  }
 
   final lmLen = r.u32();
   final lmStart = r.pos;
@@ -199,16 +203,26 @@ Future<PsdResult> parsePsd(Uint8List b) async {
     }
   }
 
-  out.hasAlpha = mergedAlpha && channels > (mode == 1 ? 1 : mode == 4 ? 4 : 3);
+  final colorChannels = mode == 1 ? 1 : mode == 4 ? 4 : 3;
+  out.hasAlpha = mergedAlpha && channels > colorChannels;
+  out.unusedChannels = channels > colorChannels + (out.hasAlpha ? 1 : 0);
   Uint8List? preview;
   try {
-    preview = _composite(b, lmEnd, width, height, channels, depth, mode, mergedAlpha);
+    if (!out.noComposite) {
+      preview = _composite(b, lmEnd, width, height, channels, depth, mode, mergedAlpha, info?.isPhotoshop ?? false);
+    }
   } catch (_) {}
   preview ??= thumbJpeg;
   return PsdResult(out, layers, preview, depth, mode);
 }
 
+bool _isSignature(Uint8List b, int p) =>
+    p + 4 <= b.length &&
+    b[p] == 0x38 && b[p + 1] == 0x42 &&
+    ((b[p + 2] == 0x49 && b[p + 3] == 0x4D) || (b[p + 2] == 0x36 && b[p + 3] == 0x34)); // 8BIM or 8B64
+
 (List<_Raw>, bool) _parseLayerInfo(ByteReader r, int end) {
+  final b = r.bytes;
   var count = r.i16();
   final merged = count < 0;
   count = count.abs();
@@ -241,6 +255,9 @@ Future<PsdResult> parsePsd(Uint8List b) async {
     l.name = r.latin1String(nameLen);
     r.pos += (4 - ((1 + nameLen) % 4)) % 4;
     while (r.pos + 12 <= extraEnd) {
+      // Some apps pad odd-sized blocks without counting the extra byte.
+      if (!_isSignature(b, r.pos) && _isSignature(b, r.pos + 1)) r.skip(1);
+      if (!_isSignature(b, r.pos)) break;
       r.skip(4);
       final key = r.ascii(4);
       final len = r.u32();
@@ -250,8 +267,13 @@ Future<PsdResult> parsePsd(Uint8List b) async {
       switch (key) {
         case 'lsct' || 'lsdk':
           l.divider = r.u32();
+          // A group's own blend mode is stored here; the record itself says 'norm'.
+          if (len >= 12) {
+            r.skip(4);
+            l.dividerBlend = r.ascii(4);
+          }
         case 'luni':
-          l.uniName = r.utf16be(r.u32());
+          l.uniName = r.utf16be(r.u32()).replaceAll('\u0000', '');
         case 'iOpa':
           l.fillOpacity = r.u8();
       }
@@ -275,13 +297,17 @@ Future<PsdResult> parsePsd(Uint8List b) async {
 
 LayerKind _kind(_Raw l) {
   if (l.keys.contains('TySh') || l.keys.contains('tySh')) return LayerKind.text;
-  if (l.keys.contains('SoLd') || l.keys.contains('PlLd') || l.keys.contains('lnk2')) return LayerKind.smartObject;
+  if (l.keys.contains('SoLd') || l.keys.contains('SoLE') || l.keys.contains('PlLd') || l.keys.contains('lnk2')) return LayerKind.smartObject;
   if (l.keys.any(_adjustment.contains)) return LayerKind.adjustment;
   final vector = l.keys.contains('vmsk') || l.keys.contains('vsms');
-  if (vector) return LayerKind.shape;
-  if (l.keys.contains('SoCo') || l.keys.contains('GdFl') || l.keys.contains('PtFl')) return LayerKind.fill;
+  // A shape is a fill cut out by a vector mask; a pixel layer can have a vector mask too.
+  if (l.keys.contains('SoCo') || l.keys.contains('GdFl') || l.keys.contains('PtFl') || l.keys.contains('vscg')) {
+    return vector ? LayerKind.shape : LayerKind.fill;
+  }
   return LayerKind.pixel;
 }
+
+String _blendName(String key) => _blend[key] ?? key.trim();
 
 LayerNode _node(_Raw l, int index, LayerKind kind, {List<LayerNode>? children}) => LayerNode(
       index: index,
@@ -289,14 +315,14 @@ LayerNode _node(_Raw l, int index, LayerKind kind, {List<LayerNode>? children}) 
       kind: kind,
       visible: l.flags & 2 == 0,
       opacity: l.opacity,
-      blendMode: _blend[l.blend] ?? l.blend.trim(),
+      blendMode: _blendName(kind == LayerKind.group ? l.dividerBlend ?? l.blend : l.blend),
       left: l.left,
       top: l.top,
       right: l.right,
       bottom: l.bottom,
       clipping: l.clipping,
       fillOpacity: l.fillOpacity,
-      hasMask: l.hasMask,
+      hasMask: l.hasMask || l.keys.contains('vmsk') || l.keys.contains('vsms'),
       transparencyLocked: l.flags & 1 != 0,
       open: l.divider != 2,
       channels: l.channels,
@@ -305,10 +331,14 @@ LayerNode _node(_Raw l, int index, LayerKind kind, {List<LayerNode>? children}) 
 
 List<LayerNode> _buildTree(List<_Raw> raws) {
   final stack = <List<LayerNode>>[[]];
+  const maxDepth = 200; // far beyond what any app allows; keeps damaged files from overflowing the stack
+  var tooDeep = 0;
   for (var i = 0; i < raws.length; i++) {
     final l = raws[i];
     if (l.divider == 3) {
-      stack.add([]);
+      stack.length > maxDepth ? tooDeep++ : stack.add([]);
+    } else if (tooDeep > 0 && (l.divider == 1 || l.divider == 2)) {
+      tooDeep--;
     } else if (l.divider == 1 || l.divider == 2) {
       final kids = stack.length > 1 ? stack.removeLast() : <LayerNode>[];
       stack.last.add(_node(l, i, LayerKind.group, children: kids.reversed.toList()));
@@ -323,22 +353,19 @@ List<LayerNode> _buildTree(List<_Raw> raws) {
   return stack.first.reversed.toList();
 }
 
-Uint8List? _composite(Uint8List b, int pos, int w, int h, int channels, int depth, int mode, bool mergedAlpha) {
+Uint8List? _composite(Uint8List b, int pos, int w, int h, int channels, int depth, int mode, bool mergedAlpha,
+    bool photoshop) {
   final bps = bytesPerSample(depth);
   if (bps == null || (mode != 1 && mode != 3 && mode != 4)) return null;
   final needed = mode == 1 ? 1 : mode;
   if (channels < needed || pos + 2 > b.length) return null;
   final comp = (b[pos] << 8) | b[pos + 1];
   final (tw, th) = fitSize(w, h, 1600);
-  final planes = <Uint8List>[];
   final wantAlpha = mergedAlpha && channels > needed;
-  final count = needed + (wantAlpha ? 1 : 0);
 
+  Uint8List Function(int) planeAt;
   if (comp == 0) {
-    for (var k = 0; k < count; k++) {
-      final p = _rawPlaneAt(b, pos + 2 + k * w * h * bps, w, h, bps);
-      planes.add(samplePlane(p, w, h, tw, th));
-    }
+    planeAt = (k) => _rawPlaneAt(b, pos + 2 + k * w * h * bps, w, h, bps);
   } else if (comp == 1) {
     var p = pos + 2;
     final lens = <List<int>>[];
@@ -350,15 +377,34 @@ Uint8List? _composite(Uint8List b, int pos, int w, int h, int channels, int dept
       }
       lens.add(row);
     }
-    for (var k = 0; k < count; k++) {
-      final plane = unpackRle(b, p, lens[k], w, h, bps);
-      planes.add(samplePlane(plane, w, h, tw, th));
-      p += lens[k].fold<int>(0, (a, c) => a + c);
+    final starts = [p];
+    for (final l in lens) {
+      starts.add(starts.last + l.fold<int>(0, (a, c) => a + c));
     }
+    planeAt = (k) => unpackRle(b, starts[k], lens[k], w, h, bps);
   } else {
     return null;
   }
-  return encodePlanesPng(mode, planes.sublist(0, needed), wantAlpha ? planes[needed] : null, tw, th);
+
+  // Alpha first: colours are averaged by opacity. Not for Photoshop, whose colours are already
+  // blended onto white and must be averaged as they are before that is undone.
+  final alpha = wantAlpha ? planeAt(needed) : null;
+  final weight = photoshop ? null : alpha;
+  final color = [for (var k = 0; k < needed; k++) boxSample(planeAt(k), w, h, tw, th, alpha: weight)];
+  final small = alpha == null ? null : boxSample(alpha, w, h, tw, th);
+  if (photoshop && small != null && mode != 4) {
+    final data = Uint8List(tw * th * (needed + 1));
+    for (var i = 0; i < tw * th; i++) {
+      for (var k = 0; k < needed; k++) {
+        data[i * (needed + 1) + k] = color[k][i];
+      }
+      data[i * (needed + 1) + needed] = small[i];
+    }
+    final r = Raster(width: tw, height: th, bits: 8, channels: needed + 1, data: data);
+    removeWhiteMatte(r);
+    return r.previewPng(1600);
+  }
+  return encodePlanesPng(mode, color, small, tw, th);
 }
 
 Uint8List _rawPlaneAt(Uint8List b, int pos, int w, int h, int bps) {
@@ -376,41 +422,40 @@ Uint8List _rawPlaneAt(Uint8List b, int pos, int w, int h, int bps) {
 Future<Map<int, Uint8List>> renderLayerThumbnails(String path, List<LayerNode> flat, int depth, int mode) async {
   final result = <int, Uint8List>{};
   if (bytesPerSample(depth) == null || (mode != 1 && mode != 3 && mode != 4)) return result;
-  final needed = mode == 1 ? 1 : mode;
   final file = await File(path).open();
   try {
+    final size = await file.length();
     for (final l in flat) {
-      final w = l.width, h = l.height;
-      if (w <= 0 || h <= 0 || w * h > 60000000) continue;
-      Uint8List? plane(int id) {
-        final ch = l.channels.where((c) => c.id == id).firstOrNull;
-        if (ch == null || ch.length < 2) return null;
-        file.setPositionSync(ch.offset);
-        final data = file.readSync(ch.length);
-        if (data.length < ch.length) return null;
-        return decodeChannel(data, 0, ch.length, w, h, depth);
-      }
-
-      final (tw, th) = fitSize(w, h, 256);
-      final color = <Uint8List>[];
-      var ok = true;
-      for (var id = 0; id < needed; id++) {
-        final p = plane(id);
-        if (p == null) {
-          ok = false;
-          break;
-        }
-        color.add(samplePlane(p, w, h, tw, th));
-      }
-      if (!ok) continue;
-      final a = plane(-1);
-      final alpha = a == null ? null : samplePlane(a, w, h, tw, th);
       try {
-        result[l.index] = encodePlanesPng(mode, color, alpha, tw, th);
-      } catch (_) {}
+        final png = _layerThumbnail(file, size, l, depth, mode);
+        if (png != null) result[l.index] = png;
+      } catch (_) {
+        // A damaged layer only loses its own thumbnail.
+      }
     }
   } finally {
     await file.close();
   }
   return result;
+}
+
+Uint8List? _layerThumbnail(RandomAccessFile file, int fileSize, LayerNode l, int depth, int mode) {
+  final w = l.width, h = l.height;
+  if (w <= 0 || h <= 0 || w * h > 60000000) return null;
+  Uint8List? plane(int id) {
+    final ch = l.channels.where((c) => c.id == id).firstOrNull;
+    if (ch == null || ch.length < 2 || ch.offset + ch.length > fileSize) return null;
+    file.setPositionSync(ch.offset);
+    return decodeChannel(file.readSync(ch.length), 0, ch.length, w, h, depth);
+  }
+
+  final (tw, th) = fitSize(w, h, 256);
+  final alpha = plane(-1);
+  final color = <Uint8List>[];
+  for (var id = 0; id < (mode == 1 ? 1 : mode); id++) {
+    final p = plane(id);
+    if (p == null) return null;
+    color.add(boxSample(p, w, h, tw, th, alpha: alpha));
+  }
+  return encodePlanesPng(mode, color, alpha == null ? null : boxSample(alpha, w, h, tw, th), tw, th);
 }

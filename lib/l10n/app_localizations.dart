@@ -163,6 +163,18 @@ abstract class AppLocalizations {
   /// **'Reading image…'**
   String get loading;
 
+  /// No description provided for @incomingLoading.
+  ///
+  /// In en, this message translates to:
+  /// **'Opening the shared file…'**
+  String get incomingLoading;
+
+  /// No description provided for @incomingFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The shared file could not be read. Try opening it from inside the app.'**
+  String get incomingFailed;
+
   /// No description provided for @tryAgain.
   ///
   /// In en, this message translates to:
@@ -186,6 +198,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Could not read this file.'**
   String get errorGeneric;
+
+  /// No description provided for @errorDamaged.
+  ///
+  /// In en, this message translates to:
+  /// **'This file is damaged or incomplete.'**
+  String get errorDamaged;
+
+  /// No description provided for @warnDamaged.
+  ///
+  /// In en, this message translates to:
+  /// **'This file is damaged or incomplete. Some information may be missing.'**
+  String get warnDamaged;
+
+  /// No description provided for @warnNoComposite.
+  ///
+  /// In en, this message translates to:
+  /// **'This PSD was saved without a merged image, so there is no reliable preview and it cannot be converted. Save it again with the merged image included (in Photoshop: Maximize Compatibility).'**
+  String get warnNoComposite;
 
   /// No description provided for @warnPsb.
   ///
@@ -360,6 +390,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Custom size'**
   String get printCustom;
+
+  /// No description provided for @printCustomInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter numbers above zero, for example 21 or 29.7.'**
+  String get printCustomInvalid;
 
   /// No description provided for @printWidth.
   ///
@@ -670,7 +706,7 @@ abstract class AppLocalizations {
   /// No description provided for @convIntro.
   ///
   /// In en, this message translates to:
-  /// **'Only lossless conversions are offered. After converting, the new file is decoded again and compared pixel by pixel with the original.'**
+  /// **'Only lossless conversions are offered. After converting, the new file is read back and compared pixel by pixel with the original.'**
   String get convIntro;
 
   /// No description provided for @convLossless.
@@ -726,6 +762,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This bit depth is not supported.'**
   String get reasonUnsupportedDepth;
+
+  /// No description provided for @reasonNoComposite.
+  ///
+  /// In en, this message translates to:
+  /// **'This PSD was saved without a merged image, so there is nothing to convert.'**
+  String get reasonNoComposite;
+
+  /// No description provided for @reasonVariant.
+  ///
+  /// In en, this message translates to:
+  /// **'This file is stored in a way that cannot be read exactly yet.'**
+  String get reasonVariant;
+
+  /// No description provided for @reasonTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'The image is too large for this format, or to convert safely on a phone.'**
+  String get reasonTooLarge;
+
+  /// No description provided for @noteLossySource.
+  ///
+  /// In en, this message translates to:
+  /// **'JPEG files are lossy, and apps decode them with tiny differences. The result keeps the pixels as decoded here.'**
+  String get noteLossySource;
+
+  /// No description provided for @notePlatformDecoded.
+  ///
+  /// In en, this message translates to:
+  /// **'HEIC is read by Android, which may convert its colors to sRGB. The result keeps the pixels as decoded here.'**
+  String get notePlatformDecoded;
+
+  /// No description provided for @noteUnusedChannels.
+  ///
+  /// In en, this message translates to:
+  /// **'Extra channels, such as saved selections, are not copied.'**
+  String get noteUnusedChannels;
+
+  /// No description provided for @noteSpecialColor.
+  ///
+  /// In en, this message translates to:
+  /// **'This PNG has special color settings that are not copied, so colors may look slightly different.'**
+  String get noteSpecialColor;
 
   /// No description provided for @noteFlattened.
   ///
@@ -784,7 +862,7 @@ abstract class AppLocalizations {
   /// No description provided for @convVerified.
   ///
   /// In en, this message translates to:
-  /// **'Verified: the new file has exactly the same pixels as the original.'**
+  /// **'Verified: read back, the new file shows exactly the same visible pixels as the original.'**
   String get convVerified;
 
   /// No description provided for @convSave.
@@ -792,6 +870,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Save to Pictures'**
   String get convSave;
+
+  /// No description provided for @convSaveDownloads.
+  ///
+  /// In en, this message translates to:
+  /// **'Save to Downloads'**
+  String get convSaveDownloads;
+
+  /// No description provided for @convSaving.
+  ///
+  /// In en, this message translates to:
+  /// **'Saving…'**
+  String get convSaving;
+
+  /// No description provided for @convCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get convCancel;
 
   /// No description provided for @convShare.
   ///
@@ -808,8 +904,14 @@ abstract class AppLocalizations {
   /// No description provided for @convSaveFailed.
   ///
   /// In en, this message translates to:
-  /// **'Could not save the file.'**
+  /// **'Could not save the file. Check that there is free space.'**
   String get convSaveFailed;
+
+  /// No description provided for @convSaveUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'Saving needs Android 10 or newer. Use Share instead.'**
+  String get convSaveUnsupported;
 
   /// No description provided for @convErrFailed.
   ///
@@ -835,17 +937,23 @@ abstract class AppLocalizations {
   /// **'GIF only supports fully transparent or fully opaque pixels.'**
   String get convErrSemiAlpha;
 
-  /// No description provided for @convErrBe16.
+  /// No description provided for @convErrDamaged.
   ///
   /// In en, this message translates to:
-  /// **'Big-endian 16-bit TIFF files are not supported yet.'**
-  String get convErrBe16;
+  /// **'This file is damaged or incomplete, so it was not converted.'**
+  String get convErrDamaged;
 
-  /// No description provided for @convErrPsd.
+  /// No description provided for @convErrWrite.
   ///
   /// In en, this message translates to:
-  /// **'This PSD variant cannot be converted (for example indexed color, or no merged image).'**
-  String get convErrPsd;
+  /// **'The new file could not be written. Check that there is free space.'**
+  String get convErrWrite;
+
+  /// No description provided for @convErrMemory.
+  ///
+  /// In en, this message translates to:
+  /// **'The conversion stopped, probably because the image needs too much memory.'**
+  String get convErrMemory;
 
   /// No description provided for @openLanguageSettings.
   ///
@@ -876,6 +984,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{dpi} DPI'**
   String printEffective(String dpi);
+
+  /// No description provided for @valueMegapixels.
+  ///
+  /// In en, this message translates to:
+  /// **'{value} MP'**
+  String valueMegapixels(String value);
+
+  /// No description provided for @valueDpi.
+  ///
+  /// In en, this message translates to:
+  /// **'{value} DPI'**
+  String valueDpi(String value);
+
+  /// No description provided for @valueBits.
+  ///
+  /// In en, this message translates to:
+  /// **'{value} bit'**
+  String valueBits(String value);
 
   /// No description provided for @printCrop.
   ///

@@ -1,10 +1,43 @@
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:image/image.dart' as img;
 
+import '../../core/byte_reader.dart';
+import '../../core/inflate.dart';
+
 /// Bytes per sample for supported depths (8 and 16). Null for unsupported ones.
 int? bytesPerSample(int depth) => switch (depth) { 8 => 1, 16 => 2, _ => null };
+
+/// Resolution from image resource 0x03ED. The values are always pixels per inch; the unit
+/// stored next to them only says how Photoshop should display them.
+(double?, double?) psdDpi(Uint8List d) {
+  final c = ByteReader(d);
+  final h = c.u32() / 65536;
+  c.skip(4);
+  final v = c.u32() / 65536;
+  return (h > 0 ? h : null, v > 0 ? v : null);
+}
+
+/// Image resource 0x0421: which app saved the file and whether it has a real merged image.
+class PsdVersionInfo {
+  PsdVersionInfo(this.hasMergedImage, this.writer, this.reader);
+  final bool hasMergedImage;
+  final String writer, reader;
+  bool get isPhotoshop => writer.contains('Photoshop');
+
+  static PsdVersionInfo? parse(Uint8List d) {
+    if (d.length < 5) return null;
+    var writer = '', reader = '';
+    try {
+      final c = ByteReader(d, offset: 5);
+      writer = c.utf16be(c.u32());
+      reader = c.utf16be(c.u32());
+    } catch (_) {
+      // Names are optional; the flag before them is what matters.
+    }
+    return PsdVersionInfo(d[4] != 0, writer.replaceAll('\u0000', ''), reader.replaceAll('\u0000', ''));
+  }
+}
 
 /// Unpacks PackBits data for [rows] rows of [rowBytes] bytes each into a w*h plane,
 /// keeping the most significant byte of each sample.
@@ -60,7 +93,7 @@ Uint8List _rawPlane(Uint8List src, int pos, int w, int h, int bps) {
 
 Uint8List? _zipPlane(Uint8List src, int pos, int end, int w, int h, int bps, bool predicted) {
   try {
-    final d = Uint8List.fromList(ZLibDecoder().convert(Uint8List.sublistView(src, pos, end)));
+    final d = inflateLimited(Uint8List.sublistView(src, pos, end), w * h * bps).bytes;
     if (predicted) {
       final rowBytes = w * bps;
       for (var y = 0; y < h; y++) {
@@ -111,18 +144,6 @@ Uint8List? decodeChannel(Uint8List src, int offset, int len, int w, int h, int d
   return null;
 }
 
-Uint8List samplePlane(Uint8List p, int w, int h, int tw, int th) {
-  if (tw == w && th == h) return p;
-  final out = Uint8List(tw * th);
-  for (var y = 0; y < th; y++) {
-    final sy = (y * h ~/ th) * w;
-    for (var x = 0; x < tw; x++) {
-      out[y * tw + x] = p[sy + x * w ~/ tw];
-    }
-  }
-  return out;
-}
-
 /// Combines sampled planes into RGBA and PNG-encodes. [mode]: 1 gray, 3 RGB, 4 CMYK.
 /// For CMYK, PSD stores inverted ink values (255 = no ink).
 Uint8List encodePlanesPng(int mode, List<Uint8List> color, Uint8List? alpha, int tw, int th) {
@@ -148,10 +169,4 @@ Uint8List encodePlanesPng(int mode, List<Uint8List> color, Uint8List? alpha, int
   }
   final image = img.Image.fromBytes(width: tw, height: th, bytes: px.buffer, numChannels: 4);
   return Uint8List.fromList(img.encodePng(image, level: 3));
-}
-
-(int, int) fitSize(int w, int h, int maxEdge) {
-  if (w <= maxEdge && h <= maxEdge) return (w, h);
-  final s = maxEdge / (w > h ? w : h);
-  return ((w * s).round().clamp(1, maxEdge), (h * s).round().clamp(1, maxEdge));
 }
