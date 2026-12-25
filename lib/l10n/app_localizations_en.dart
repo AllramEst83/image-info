@@ -288,10 +288,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsUnits => 'Units';
 
   @override
-  String get unitsMetric => 'Metric (cm)';
+  String get unitsMetric => 'Centimeters (cm)';
 
   @override
-  String get unitsImperial => 'Imperial (inches)';
+  String get unitsImperial => 'Inches (in)';
 
   @override
   String get settingsQuality => 'Print quality thresholds';
@@ -310,7 +310,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get setUs => 'US sizes';
 
   @override
-  String get setPhoto => 'Photo sizes (cm)';
+  String get setPhoto => 'Photo sizes';
 
   @override
   String get settingsDefaultFit => 'Default print mode';

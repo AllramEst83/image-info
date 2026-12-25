@@ -65,6 +65,7 @@ class ImageViewer extends StatefulWidget {
     required this.controller,
     this.layer,
     this.print,
+    required this.units,
     this.onClear,
     required this.expanded,
     required this.onToggleExpanded,
@@ -74,6 +75,7 @@ class ImageViewer extends StatefulWidget {
   final ViewerController controller;
   final LayerNode? layer;
   final PrintResult? print;
+  final Units units;
   final VoidCallback? onClear;
   final bool expanded;
   final VoidCallback onToggleExpanded;
@@ -160,7 +162,7 @@ class _ImageViewerState extends State<ImageViewer> with SingleTickerProviderStat
 
     final caption = layer != null
         ? [layer.name, if (area != null) '${area.width.round()} × ${area.height.round()} px' else l.layerEmpty].join(' · ')
-        : (p != null ? '${p.name} · ${fitNote(l, p)}' : null);
+        : (p != null ? '${paperTitle(l, p, widget.units)} · ${fitNote(l, p)}' : null);
 
     Widget button(IconData icon, String tip, VoidCallback onTap) => Padding(
           padding: const EdgeInsets.only(top: 8),

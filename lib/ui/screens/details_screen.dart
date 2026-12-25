@@ -242,6 +242,7 @@ class _ReportViewState extends ConsumerState<ReportView> with SingleTickerProvid
             // Only what belongs to the open tab is marked.
             layer: active == _Tab.layers ? _selection.layer : null,
             print: active == _Tab.print ? _selection.print : null,
+            units: ref.watch(settingsProvider).units,
             onClear: () => active == _Tab.layers ? _selection.layer = null : _selection.print = null,
             expanded: _imageOnly,
             onToggleExpanded: _toggleImageOnly,

@@ -16,6 +16,7 @@ Flutter, Android-only app (`se.codedbykay.imageinfo`) that displays image metada
 - PSD: layers are parsed in `psd_extractor.dart`; pixel decoding in `psd_pixels.dart`. Thumbnails are rendered lazily in a second isolate by reading channel byte ranges (`ChannelRef`) straight from the file. Supports 8/16-bit RGB, grayscale, CMYK; RAW, RLE and ZIP compression. PSB is intentionally unsupported.
 - Extractors fill the `Extraction` they are given, so a damaged file still reports what was read (warning `damaged`). Always inflate through `inflateLimited`.
 - PSD resolution is always stored per inch; the unit field is only for display.
+- Sizes are shown in one unit only, the one from Settings (cm by default). Show a paper through `paperTitle()`, never `name`: a `PaperSize.bySize` has a unit in its name ("4×6 in").
 - Print rating rounds DPI before comparing so A4 at 2480 px counts as 300.
 - Dart `exif` package is used via `readExifFromBytes`; its `Ratio` type isn't exported, so values are read dynamically.
 - Privacy: no INTERNET permission. Don't add one or any network calls.

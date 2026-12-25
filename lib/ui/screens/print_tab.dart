@@ -45,15 +45,16 @@ class _PrintTabState extends ConsumerState<PrintTab> with AutomaticKeepAliveClie
     final old = widget.selection?.print;
     if (old == null) return;
     final custom = old.name == AppLocalizations.of(context).printCustom;
-    widget.selection!.print = custom ? _custom() : _evaluate(old.name, old.widthMm, old.heightMm);
+    widget.selection!.print = custom ? _custom() : _evaluate(old.name, old.widthMm, old.heightMm, named: old.named);
   }
 
-  PrintResult _evaluate(String name, double wMm, double hMm) {
+  PrintResult _evaluate(String name, double wMm, double hMm, {bool named = true}) {
     final s = ref.read(settingsProvider);
     return evaluate(
         imgW: widget.report.width!,
         imgH: widget.report.height!,
         name: name,
+        named: named,
         paperWmm: wMm,
         paperHmm: hMm,
         mode: _mode ?? s.fitMode,
@@ -91,7 +92,7 @@ class _PrintTabState extends ConsumerState<PrintTab> with AutomaticKeepAliveClie
     final w = widget.report.width!, h = widget.report.height!;
     final results = [
       for (final p in allPapers.where((p) => s.sets.contains(p.set)))
-        _evaluate(p.name, p.widthMm, p.heightMm)
+        _evaluate(p.name, p.widthMm, p.heightMm, named: p.named)
     ]..sort((a, b) => (a.widthMm * a.heightMm).compareTo(b.widthMm * b.heightMm));
     final shown = results.where((r) => switch (_filter) {
           _Filter.all => true,
@@ -223,9 +224,10 @@ class _PrintTabState extends ConsumerState<PrintTab> with AutomaticKeepAliveClie
       child: Row(children: [
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(r.name, style: Theme.of(context).textTheme.titleSmall),
-            Text(formatSize(l, r.widthMm, r.heightMm, s.units),
-                style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
+            Text(paperTitle(l, r, s.units), style: Theme.of(context).textTheme.titleSmall),
+            if (r.named)
+              Text(formatSize(l, r.widthMm, r.heightMm, s.units),
+                  style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
             Text('${l.printEffective(r.dpi.round().toString())} · $note',
                 style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
           ]),

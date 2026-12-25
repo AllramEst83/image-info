@@ -628,13 +628,13 @@ abstract class AppLocalizations {
   /// No description provided for @unitsMetric.
   ///
   /// In en, this message translates to:
-  /// **'Metric (cm)'**
+  /// **'Centimeters (cm)'**
   String get unitsMetric;
 
   /// No description provided for @unitsImperial.
   ///
   /// In en, this message translates to:
-  /// **'Imperial (inches)'**
+  /// **'Inches (in)'**
   String get unitsImperial;
 
   /// No description provided for @settingsQuality.
@@ -670,7 +670,7 @@ abstract class AppLocalizations {
   /// No description provided for @setPhoto.
   ///
   /// In en, this message translates to:
-  /// **'Photo sizes (cm)'**
+  /// **'Photo sizes'**
   String get setPhoto;
 
   /// No description provided for @settingsDefaultFit.

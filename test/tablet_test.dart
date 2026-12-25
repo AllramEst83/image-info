@@ -161,6 +161,8 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byKey(const Key('viewer-highlight')), findsOneWidget);
     await t.scrollUntilVisible(find.text(l.printFit), -100, scrollable: find.byType(Scrollable).last);
+    await t.ensureVisible(find.text(l.printFit));
+    await t.pumpAndSettle();
     await t.tap(find.text(l.printFit));
     await t.pumpAndSettle();
     expect(find.byKey(const Key('viewer-highlight')), findsNothing);
@@ -268,6 +270,43 @@ void main() {
     }
     await show(t, phone, home: const HomeScreen());
     expect(find.byType(GridView), findsNothing);
+  });
+
+  for (final (units, own, other) in [(null, 'cm', 'in'), (Units.imperial, 'in', 'cm')]) {
+    testWidgets('sizes are only shown in $own', (t) async {
+      if (units != null) await prefs.setString('units', units.name);
+      List<String> texts() => [
+            for (final w in t.widgetList<Text>(find.byType(Text, skipOffstage: false))) w.data ?? '',
+          ];
+      void check() {
+        final sizes = texts().where((s) => RegExp('[0-9] $own\\b').hasMatch(s));
+        expect(sizes, isNotEmpty);
+        expect(texts().where((s) => RegExp('([0-9] |\\()$other\\b').hasMatch(s)), isEmpty);
+      }
+
+      // Tall enough to build every paper size at once.
+      final l = await show(t, const Size(1280, 5000));
+      check(); // Overview, with the largest good print
+      await t.tap(find.widgetWithText(Tab, l.tabPrint));
+      await t.pumpAndSettle();
+      check();
+      expect(find.text('A0'), findsOneWidget);
+      final fourBySix = own == 'cm' ? '15.2 × 10.2 cm' : '6 × 4 in';
+      await t.tap(find.text(fourBySix));
+      await t.pumpAndSettle();
+      expect(find.textContaining('$fourBySix · '), findsOneWidget); // caption on the image
+      check();
+    });
+  }
+
+  testWidgets('the unit is chosen in settings', (t) async {
+    final l = await show(t, landscape, home: const SettingsScreen());
+    Units? selected() => t.widget<RadioGroup<Units>>(find.byType(RadioGroup<Units>)).groupValue;
+    expect(selected(), Units.metric);
+    await t.tap(find.text(l.unitsImperial));
+    await t.pumpAndSettle();
+    expect(selected(), Units.imperial);
+    expect(prefs.getString('units'), 'imperial');
   });
 
   testWidgets('settings keep a readable width', (t) async {

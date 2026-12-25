@@ -36,6 +36,10 @@ String formatSize(AppLocalizations l, double wMm, double hMm, Units units) {
   return l.sizeFmt(f.format(wMm / div), f.format(hMm / div), metric ? l.unitCm : l.unitIn);
 }
 
+/// "A4", or the size itself in the chosen unit for papers without a name.
+String paperTitle(AppLocalizations l, PrintResult r, Units units) =>
+    r.named ? r.name : formatSize(l, r.widthMm, r.heightMm, units);
+
 /// "Fits exactly", "12% cropped" or "8% border".
 String fitNote(AppLocalizations l, PrintResult r) {
   if (r.exactAspect) return l.printExact;

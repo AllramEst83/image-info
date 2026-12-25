@@ -25,6 +25,7 @@ PrintResult? bestPrint(ImageReport r, AppSettings s) {
       imgW: r.width!,
       imgH: r.height!,
       name: p.name,
+      named: p.named,
       paperWmm: p.widthMm,
       paperHmm: p.heightMm,
       mode: s.fitMode,
@@ -124,8 +125,13 @@ class OverviewTab extends ConsumerWidget {
                   child: Row(children: [
                     Expanded(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text(best.name, style: Theme.of(context).textTheme.titleMedium),
-                        Text('${formatSize(l, best.widthMm, best.heightMm, s.units)} · ${l.printEffective(best.dpi.round().toString())} · ${fitNote(l, best)}',
+                        Text(paperTitle(l, best, s.units), style: Theme.of(context).textTheme.titleMedium),
+                        Text(
+                            [
+                              if (best.named) formatSize(l, best.widthMm, best.heightMm, s.units),
+                              l.printEffective(best.dpi.round().toString()),
+                              fitNote(l, best),
+                            ].join(' · '),
                             style: TextStyle(color: cs.onSurfaceVariant)),
                       ]),
                     ),

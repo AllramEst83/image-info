@@ -9,8 +9,15 @@ enum FitMode { fill, fit }
 enum Units { metric, imperial }
 
 class PaperSize {
-  const PaperSize(this.name, this.widthMm, this.heightMm, this.set);
+  const PaperSize(this.name, this.widthMm, this.heightMm, this.set, {this.named = true});
+
+  /// A size without a name of its own. [name] only identifies it: it is shown as a size
+  /// in the unit from Settings (see `paperTitle`).
+  const PaperSize.bySize(String name, double widthMm, double heightMm, PaperSet set)
+      : this(name, widthMm, heightMm, set, named: false);
+
   final String name;
+  final bool named;
   final double widthMm, heightMm; // portrait
   final PaperSet set;
   String get id => '${set.name}:$name';
@@ -26,25 +33,25 @@ const List<PaperSize> allPapers = [
   PaperSize('A2', 420, 594, PaperSet.iso),
   PaperSize('A1', 594, 841, PaperSet.iso),
   PaperSize('A0', 841, 1189, PaperSet.iso),
-  PaperSize('4×6 in', 4 * _in, 6 * _in, PaperSet.us),
-  PaperSize('5×7 in', 5 * _in, 7 * _in, PaperSet.us),
-  PaperSize('8×10 in', 8 * _in, 10 * _in, PaperSet.us),
+  PaperSize.bySize('4×6 in', 4 * _in, 6 * _in, PaperSet.us),
+  PaperSize.bySize('5×7 in', 5 * _in, 7 * _in, PaperSet.us),
+  PaperSize.bySize('8×10 in', 8 * _in, 10 * _in, PaperSet.us),
   PaperSize('Letter', 8.5 * _in, 11 * _in, PaperSet.us),
-  PaperSize('11×14 in', 11 * _in, 14 * _in, PaperSet.us),
+  PaperSize.bySize('11×14 in', 11 * _in, 14 * _in, PaperSet.us),
   PaperSize('Tabloid', 11 * _in, 17 * _in, PaperSet.us),
-  PaperSize('12×18 in', 12 * _in, 18 * _in, PaperSet.us),
-  PaperSize('16×20 in', 16 * _in, 20 * _in, PaperSet.us),
-  PaperSize('18×24 in', 18 * _in, 24 * _in, PaperSet.us),
-  PaperSize('24×36 in', 24 * _in, 36 * _in, PaperSet.us),
-  PaperSize('10×15 cm', 100, 150, PaperSet.photo),
-  PaperSize('13×18 cm', 130, 180, PaperSet.photo),
-  PaperSize('20×20 cm', 200, 200, PaperSet.photo),
-  PaperSize('20×30 cm', 200, 300, PaperSet.photo),
-  PaperSize('30×30 cm', 300, 300, PaperSet.photo),
-  PaperSize('30×40 cm', 300, 400, PaperSet.photo),
-  PaperSize('40×50 cm', 400, 500, PaperSet.photo),
-  PaperSize('50×70 cm', 500, 700, PaperSet.photo),
-  PaperSize('70×100 cm', 700, 1000, PaperSet.photo),
+  PaperSize.bySize('12×18 in', 12 * _in, 18 * _in, PaperSet.us),
+  PaperSize.bySize('16×20 in', 16 * _in, 20 * _in, PaperSet.us),
+  PaperSize.bySize('18×24 in', 18 * _in, 24 * _in, PaperSet.us),
+  PaperSize.bySize('24×36 in', 24 * _in, 36 * _in, PaperSet.us),
+  PaperSize.bySize('10×15 cm', 100, 150, PaperSet.photo),
+  PaperSize.bySize('13×18 cm', 130, 180, PaperSet.photo),
+  PaperSize.bySize('20×20 cm', 200, 200, PaperSet.photo),
+  PaperSize.bySize('20×30 cm', 200, 300, PaperSet.photo),
+  PaperSize.bySize('30×30 cm', 300, 300, PaperSet.photo),
+  PaperSize.bySize('30×40 cm', 300, 400, PaperSet.photo),
+  PaperSize.bySize('40×50 cm', 400, 500, PaperSet.photo),
+  PaperSize.bySize('50×70 cm', 500, 700, PaperSet.photo),
+  PaperSize.bySize('70×100 cm', 700, 1000, PaperSet.photo),
 ];
 
 class DpiThresholds {
@@ -70,8 +77,14 @@ class PrintResult {
     required this.rating,
     required this.cropPercent,
     required this.borderPercent,
+    this.named = true,
   });
+
+  /// Identifies the size. Show it through `paperTitle`: it may contain a unit.
   final String name;
+
+  /// False when the paper has no name of its own, only a size.
+  final bool named;
   final double widthMm, heightMm; // oriented to match the image
   final double dpi;
   final Rating rating;
@@ -94,6 +107,7 @@ PrintResult evaluate({
   required double paperHmm,
   required FitMode mode,
   required DpiThresholds thresholds,
+  bool named = true,
 }) {
   final landscape = imgW >= imgH;
   final pw = (landscape ? math.max(paperWmm, paperHmm) : math.min(paperWmm, paperHmm)) / _in;
@@ -109,6 +123,7 @@ PrintResult evaluate({
   final border = mode == FitMode.fit ? (1 - imgArea / paperArea) * 100 : 0.0;
   return PrintResult(
     name: name,
+    named: named,
     widthMm: pw * _in,
     heightMm: ph * _in,
     dpi: dpi,
