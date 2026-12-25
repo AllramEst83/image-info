@@ -1,11 +1,14 @@
 import 'dart:io';
+import 'dart:ui' show GestureSettings;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:imageinfo/core/format_detector.dart';
 import 'package:imageinfo/l10n/app_localizations.dart';
+import 'package:imageinfo/metadata/metadata_service.dart';
 import 'package:imageinfo/metadata/model.dart';
 import 'package:imageinfo/print/print_calculator.dart';
 import 'package:imageinfo/recents/recents_store.dart';
@@ -19,6 +22,8 @@ import 'package:imageinfo/ui/widgets/common.dart';
 import 'package:imageinfo/ui/widgets/image_viewer.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'helpers.dart';
 
 const landscape = Size(1280, 800), portrait = Size(800, 1280), phone = Size(384, 820);
 
@@ -83,6 +88,10 @@ void main() {
     expect(PaneLayout.forSize(landscape), PaneLayout.sideBySide);
     expect(PaneLayout.forSize(portrait), PaneLayout.stacked);
     expect(PaneLayout.forSize(phone), PaneLayout.single);
+    expect(PaneLayout.forSize(const Size(924, 1480)), PaneLayout.stacked); // large tablet, upright
+    expect(PaneLayout.canSwitch(const Size(924, 1480)), isTrue);
+    expect(PaneLayout.canSwitch(phone), isFalse);
+    expect(PaneLayout.canSwitch(const Size(915, 412)), isFalse);
     expect(PaneLayout.forSize(const Size(915, 412)), PaneLayout.single); // phone on its side
     expect(PaneLayout.forSize(const Size(500, 800)), PaneLayout.single); // tablet in split screen
   });
@@ -270,6 +279,108 @@ void main() {
     }
     await show(t, phone, home: const HomeScreen());
     expect(find.byType(GridView), findsNothing);
+  });
+
+  for (final (name, size) in [('wide', landscape), ('upright', const Size(924, 1480))]) {
+    testWidgets('$name: a button switches the arrangement, and it is remembered', (t) async {
+      bool above() => t.getRect(find.byType(ImageViewer)).bottom < t.getRect(find.byType(TabBarView)).top;
+      final l = await show(t, size);
+      final start = size == landscape ? l.layoutAbove : l.layoutBeside;
+      final back = size == landscape ? l.layoutBeside : l.layoutAbove;
+      expect(above(), size != landscape);
+      await t.tap(find.widgetWithText(Tab, l.tabPrint));
+      await t.pumpAndSettle();
+      await t.tap(find.byTooltip(start));
+      await t.pumpAndSettle();
+      expect(t.takeException(), isNull);
+      expect(above(), size == landscape);
+      expect(find.byType(PrintTab), findsOneWidget); // same tab as before
+
+      // The divider works in the new arrangement too.
+      final before = t.getSize(find.byType(ImageViewer));
+      await t.drag(find.byKey(const Key('pane-divider')), size == landscape ? const Offset(0, 60) : const Offset(60, 0));
+      await t.pumpAndSettle();
+      final after = t.getSize(find.byType(ImageViewer));
+      expect(size == landscape ? after.height - before.height : after.width - before.width, greaterThan(30));
+
+      await t.pumpWidget(const SizedBox());
+      await show(t, size);
+      expect(above(), size == landscape);
+      await t.tap(find.byTooltip(back));
+      await t.pumpAndSettle();
+      expect(above(), size != landscape);
+    });
+  }
+
+  testWidgets('no switch button on a phone', (t) async {
+    final l = await show(t, phone);
+    expect(find.byTooltip(l.layoutAbove), findsNothing);
+    expect(find.byTooltip(l.layoutBeside), findsNothing);
+  });
+
+  for (final kind in [PointerDeviceKind.touch, PointerDeviceKind.stylus]) {
+    testWidgets('a tab reacts even if the ${kind.name} slides a little', (t) async {
+      t.view.gestureSettings = const GestureSettings(physicalTouchSlop: 8); // as on Android
+      final l = await show(t, landscape);
+      final g = await t.startGesture(t.getCenter(find.widgetWithText(Tab, l.tabPrint)), kind: kind);
+      await g.moveBy(const Offset(14, 9));
+      await g.up();
+      await t.pumpAndSettle();
+      expect(find.text(l.printFill), findsOneWidget);
+    });
+  }
+
+  testWidgets('the eye hides a layer, tapping the row still frames it', (t) async {
+    final f = File('${tmp.path}/art.psd')
+      ..writeAsBytesSync(buildPsd(60, 40, [
+        TestLayer('Paper', 0, 0, 60, 40, [200, 200, 200]),
+        TestLayer('Ink', 10, 10, 30, 30, [255, 0, 0]),
+      ]));
+    final r = (await t.runAsync(() => analyzeImage(f.path, 'art.psd')))!;
+    final l = await show(t, landscape, home: ReportView(r));
+    await t.tap(find.widgetWithText(Tab, l.tabLayers));
+    // The thumbnail spinner never settles here.
+    await t.pump(const Duration(milliseconds: 400));
+    await t.pump(const Duration(milliseconds: 400));
+
+    final composed = find.byKey(const Key('viewer-composed')), frame = find.byKey(const Key('viewer-highlight'));
+    Future<void> settle(bool Function() done) async {
+      for (var i = 0; i < 100 && !done(); i++) {
+        await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await t.pump(const Duration(milliseconds: 20));
+      }
+    }
+
+    await t.tap(find.text('Ink'));
+    await t.pump(const Duration(milliseconds: 400));
+    expect(frame, findsOneWidget);
+    expect(composed, findsNothing);
+
+    final eye = t.getCenter(find.byTooltip(l.layerHide).first); // Ink is on top
+    await t.tapAt(eye);
+    await settle(() => composed.evaluate().isNotEmpty);
+    expect(composed, findsOneWidget);
+    expect(frame, findsOneWidget); // both at once
+    expect(find.text(l.layersAsSaved), findsOneWidget);
+    expect(t.getCenter(find.byTooltip(l.layerShow)), eye); // a second tap hits the same eye
+    expect(find.text(l.layersApproximate), findsNothing);
+
+    // Only the Layers tab shows it; the choice is still there when coming back.
+    await t.tap(find.widgetWithText(Tab, l.tabPrint));
+    await t.pump(const Duration(milliseconds: 400));
+    await t.pump(const Duration(milliseconds: 400));
+    expect(composed, findsNothing);
+    await t.tap(find.widgetWithText(Tab, l.tabLayers));
+    await t.pump(const Duration(milliseconds: 400));
+    await t.pump(const Duration(milliseconds: 400));
+    expect(composed, findsOneWidget);
+
+    await t.tap(find.text(l.layersAsSaved));
+    await t.pump();
+    expect(composed, findsNothing);
+    expect(find.byTooltip(l.layerShow), findsNothing);
+    expect(frame, findsOneWidget);
+    expect(t.takeException(), isNull);
   });
 
   for (final (units, own, other) in [(null, 'cm', 'in'), (Units.imperial, 'in', 'cm')]) {

@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 
@@ -66,6 +67,8 @@ class ImageViewer extends StatefulWidget {
     this.layer,
     this.print,
     required this.units,
+    this.composed,
+    this.busy = false,
     this.onClear,
     required this.expanded,
     required this.onToggleExpanded,
@@ -76,6 +79,12 @@ class ImageViewer extends StatefulWidget {
   final LayerNode? layer;
   final PrintResult? print;
   final Units units;
+
+  /// Shown instead of the file's own picture while some layers are switched on or off.
+  final ui.Image? composed;
+
+  /// That picture is being prepared.
+  final bool busy;
   final VoidCallback? onClear;
   final bool expanded;
   final VoidCallback onToggleExpanded;
@@ -141,11 +150,21 @@ class _ImageViewerState extends State<ImageViewer> with SingleTickerProviderStat
     Widget image = AspectRatio(
       aspectRatio: w / h,
       child: Stack(fit: StackFit.expand, children: [
-        Checkerboard(child: reportImage(context, r, maxEdge: 2560)),
+        Checkerboard(
+          child: widget.composed != null
+              ? RawImage(
+                  key: const Key('viewer-composed'),
+                  image: widget.composed,
+                  fit: BoxFit.fill,
+                  filterQuality: FilterQuality.medium)
+              : reportImage(context, r, maxEdge: 2560),
+        ),
         if (area != null)
           CustomPaint(
             key: const Key('viewer-highlight'),
-            painter: _AreaPainter(area, Size(w, h), cs.primary, _transform),
+            painter: _AreaPainter(area, Size(w, h), cs.primary, _transform,
+                // With layers hidden, the rest of the picture matters too: frame only.
+                dim: widget.composed == null),
           ),
       ]),
     );
@@ -210,6 +229,7 @@ class _ImageViewerState extends State<ImageViewer> with SingleTickerProviderStat
                 widget.expanded ? l.viewerShowDetails : l.viewerImageOnly, widget.onToggleExpanded),
           ]),
         ),
+        if (widget.busy) const Positioned(left: 0, right: 0, top: 0, child: LinearProgressIndicator()),
         if (caption != null)
           PositionedDirectional(
             start: 12,
@@ -229,13 +249,14 @@ class _ImageViewerState extends State<ImageViewer> with SingleTickerProviderStat
   }
 }
 
-/// Darkens everything outside [area] and draws a line around it.
+/// Draws a line around [area] and, with [dim], darkens everything outside it.
 class _AreaPainter extends CustomPainter {
-  _AreaPainter(this.area, this.image, this.color, this.transform) : super(repaint: transform);
+  _AreaPainter(this.area, this.image, this.color, this.transform, {required this.dim}) : super(repaint: transform);
   final Rect area;
   final Size image;
   final Color color;
   final TransformationController transform;
+  final bool dim;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -245,15 +266,17 @@ class _AreaPainter extends CustomPainter {
     final r = Rect.fromLTRB(area.left * s, area.top * s, area.right * s, area.bottom * s).intersect(all);
     final shade = Paint()..color = const Color(0x99000000);
     if (r.width <= 0 || r.height <= 0) {
-      canvas.drawRect(all, shade);
+      if (dim) canvas.drawRect(all, shade);
       return;
     }
-    canvas.drawPath(
-        Path()
-          ..fillType = PathFillType.evenOdd
-          ..addRect(all)
-          ..addRect(r),
-        shade);
+    if (dim) {
+      canvas.drawPath(
+          Path()
+            ..fillType = PathFillType.evenOdd
+            ..addRect(all)
+            ..addRect(r),
+          shade);
+    }
     // White under the color keeps the line visible on any image, equally thin at every zoom.
     final px = 1 / transform.value.getMaxScaleOnAxis();
     for (final (width, c) in [(4.0, Colors.white), (2.0, color)]) {
@@ -267,5 +290,5 @@ class _AreaPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_AreaPainter o) => o.area != area || o.image != image || o.color != color;
+  bool shouldRepaint(_AreaPainter o) => o.area != area || o.image != image || o.color != color || o.dim != dim;
 }

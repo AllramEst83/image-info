@@ -6,6 +6,7 @@ import '../../l10n/app_localizations.dart';
 import '../../core/worker.dart';
 import '../../metadata/metadata_service.dart';
 import '../../metadata/model.dart';
+import '../layer_composer.dart';
 import '../widgets/common.dart';
 import '../widgets/image_viewer.dart';
 import '../widgets/kv_row.dart';
@@ -31,12 +32,15 @@ String kindLabel(AppLocalizations l, LayerKind k) => switch (k) {
     };
 
 class LayersTab extends StatefulWidget {
-  const LayersTab({super.key, required this.report, this.selection});
+  const LayersTab({super.key, required this.report, this.selection, this.composer});
   final ImageReport report;
 
   /// Set when the image is on screen too: tapping a layer then marks it on the image and
   /// shows its details below the list, instead of covering the screen with a sheet.
   final ViewerSelection? selection;
+
+  /// Hides and shows layers on that image. Null when the image isn't on screen.
+  final LayerComposer? composer;
 
   @override
   State<LayersTab> createState() => _LayersTabState();
@@ -100,7 +104,7 @@ class _LayersTabState extends State<LayersTab> with AutomaticKeepAliveClientMixi
     final selection = widget.selection;
     if (selection == null) return _content(context, null);
     return ListenableBuilder(
-      listenable: selection,
+      listenable: Listenable.merge([selection, widget.composer]),
       builder: (context, _) => LayoutBuilder(
         builder: (context, box) => Column(children: [
           Expanded(child: _content(context, selection)),
@@ -143,9 +147,13 @@ class _LayersTabState extends State<LayersTab> with AutomaticKeepAliveClientMixi
     final rows = <(LayerNode, int)>[];
     _flatten(widget.report.layers, 0, rows);
     final groups = _countGroups(widget.report.layers);
+    final composer = widget.composer;
+    final switches = composer != null && composer.available;
     return Column(children: [
-      Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+      Container(
+        // Room for the button from the start: rows must not move when it appears.
+        constraints: BoxConstraints(minHeight: switches ? 56 : 0),
+        padding: switches ? const EdgeInsets.fromLTRB(16, 4, 16, 4) : const EdgeInsets.fromLTRB(16, 12, 16, 4),
         child: Row(children: [
           Expanded(
             child: Text(
@@ -153,7 +161,13 @@ class _LayersTabState extends State<LayersTab> with AutomaticKeepAliveClientMixi
               style: Theme.of(context).textTheme.titleSmall,
             ),
           ),
-          if (_loading)
+          if (composer != null && composer.changed)
+            TextButton.icon(
+              icon: const Icon(Icons.restore),
+              label: Text(l.layersAsSaved),
+              onPressed: composer.reset,
+            )
+          else if (_loading)
             Row(children: [
               const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
               const SizedBox(width: 8),
@@ -166,7 +180,7 @@ class _LayersTabState extends State<LayersTab> with AutomaticKeepAliveClientMixi
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
           child: Align(
             alignment: AlignmentDirectional.centerStart,
-            child: Text(l.layerTapHint, style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant)),
+            child: Text(switches ? '${l.layerTapHint} ${l.layerEyeHint}' : l.layerTapHint, style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant)),
           ),
         ),
       Expanded(
@@ -179,6 +193,7 @@ class _LayersTabState extends State<LayersTab> with AutomaticKeepAliveClientMixi
             final (n, depth) = rows[i];
             final isGroup = n.kind == LayerKind.group;
             final selected = selection != null && selection.layer == n;
+            final on = switches ? composer.isOn(n) : n.visible;
             final arrow = Icon(_collapsed.contains(n) ? Icons.chevron_right : Icons.expand_more, size: 20);
             final row = InkWell(
               onTap: selection != null
@@ -207,7 +222,7 @@ class _LayersTabState extends State<LayersTab> with AutomaticKeepAliveClientMixi
                   const SizedBox(width: 12),
                   Expanded(
                     child: Opacity(
-                      opacity: n.visible ? 1 : 0.5,
+                      opacity: (switches ? composer.isShown(n) : n.visible) ? 1 : 0.5,
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Text(n.name, maxLines: 1, overflow: TextOverflow.ellipsis,
                             style: Theme.of(context).textTheme.bodyLarge),
@@ -221,9 +236,15 @@ class _LayersTabState extends State<LayersTab> with AutomaticKeepAliveClientMixi
                       ]),
                     ),
                   ),
-                  Icon(n.visible ? Icons.visibility_outlined : Icons.visibility_off_outlined,
-                      semanticLabel: n.visible ? l.layerVisible : l.layerHidden,
-                      size: 20, color: cs.onSurfaceVariant),
+                  if (switches)
+                    IconButton(
+                      tooltip: on ? l.layerHide : l.layerShow,
+                      icon: Icon(on ? Icons.visibility_outlined : Icons.visibility_off_outlined),
+                      onPressed: () => composer.toggle(n),
+                    )
+                  else
+                    Icon(on ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+                        semanticLabel: on ? l.layerVisible : l.layerHidden, size: 20, color: cs.onSurfaceVariant),
                 ]),
               ),
             );
@@ -235,6 +256,21 @@ class _LayersTabState extends State<LayersTab> with AutomaticKeepAliveClientMixi
           },
         ),
       ),
+      if (composer != null && (composer.failed || (composer.changed && composer.approximate)))
+        // Below the list, so the eyes don't move away under the finger.
+        Padding(
+          padding: selection?.layer != null
+              ? const EdgeInsets.fromLTRB(16, 8, 16, 4)
+              : listPadding(context, const EdgeInsets.fromLTRB(16, 8, 16, 8)),
+          child: Row(children: [
+            Icon(Icons.info_outline, size: 18, color: cs.onSurfaceVariant),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(composer.failed ? l.layersPreviewFailed : l.layersApproximate,
+                  style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant)),
+            ),
+          ]),
+        ),
     ]);
   }
 
@@ -243,7 +279,7 @@ class _LayersTabState extends State<LayersTab> with AutomaticKeepAliveClientMixi
 
   List<Widget> _details(AppLocalizations l, LayerNode n) => [
         KvRow(l.layerType, kindLabel(l, n.kind)),
-        KvRow(l.layerVisible, n.visible ? l.yes : l.no),
+        KvRow(l.layerVisible, (widget.composer?.isOn(n) ?? n.visible) ? l.yes : l.no),
         KvRow(l.layerOpacity, '${n.opacityPercent}%'),
         if (n.fillOpacity != null) KvRow(l.layerFillOpacity, '${(n.fillOpacity! * 100 / 255).round()}%'),
         KvRow(l.layerBlend, n.blendMode),

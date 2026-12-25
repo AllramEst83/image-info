@@ -18,9 +18,12 @@ enum PaneLayout {
 
   static PaneLayout of(BuildContext context) => forSize(MediaQuery.sizeOf(context));
 
+  /// Whether both arrangements fit, so the user can choose.
+  static bool canSwitch(Size s) => forSize(s) != single && s.width >= 720 && s.height >= 600;
+
   static PaneLayout forSize(Size s) {
     // The height limits keep a phone on its side in the single layout.
-    if (s.width >= 840 && s.height >= 480) return sideBySide;
+    if (s.width >= 840 && s.height >= 480 && (s.width > s.height || s.height < 840)) return sideBySide;
     if (s.width >= 600 && s.height >= 840) return stacked;
     return single;
   }

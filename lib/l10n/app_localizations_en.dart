@@ -225,6 +225,33 @@ class AppLocalizationsEn extends AppLocalizations {
   String get layerCollapse => 'Hide layers in group';
 
   @override
+  String get layerEyeHint =>
+      'Tap the eye to hide or show it. The file is not changed.';
+
+  @override
+  String get layerHide => 'Hide layer';
+
+  @override
+  String get layerShow => 'Show layer';
+
+  @override
+  String get layersAsSaved => 'Show as saved';
+
+  @override
+  String get layersApproximate =>
+      'This preview is approximate: the file uses effects, adjustments or blend modes that cannot be shown exactly.';
+
+  @override
+  String get layersPreviewFailed =>
+      'The layers in this file could not be drawn, so they cannot be hidden here.';
+
+  @override
+  String get layoutAbove => 'Put the image above';
+
+  @override
+  String get layoutBeside => 'Put the image beside';
+
+  @override
   String get printTapHint => 'Tap a size to see it on the image.';
 
   @override

@@ -36,6 +36,10 @@ Flutter, Android-only app (`se.codedbykay.imageinfo`) that displays image metada
 - Tests: `test/convert_test.dart` round-trips every writer and every source/target pair; add a case there for any new writer.
 
 ## Layouts (lib/ui/)
+- An upright window gets the image above, a wide one beside. The app bar button switches (`PaneLayout.canSwitch`); the choice is saved per window shape in prefs `layout_upright` / `layout_wide`.
+- `LayerComposer` (`layer_composer.dart`) hides/shows PSD layers: pixels come from `renderLayerPixels` (`psd_layers.dart`, worker, preview size, shared memory budget), the picture is drawn on a `dart:ui` canvas (blend modes, clipping, masks, groups). Only a view on the Layers tab: Print and Convert use the saved picture. Whatever can't be drawn exactly must make `approximate` true. While nothing is changed, the file's merged image is shown.
+- The pane's `TabBar` is wrapped in a larger `touchSlop`: Android's 8 dp made taps on a big tablet fail. Don't do this for anything that scrolls.
+- In the Layers tab, rows must not move when an eye is tapped (the next tap would hit another layer).
 - `PaneLayout` in `layout.dart` picks single / stacked / sideBySide from the *window* size (`MediaQuery.sizeOf`), never from the device type, so split screen and foldables work.
 - `ReportView` in `details_screen.dart` owns the `TabController`, the `ViewerSelection` and the panes. The tabs sit under a `GlobalKey` and `SplitPanes` hides its second pane with `Offstage`, so rotating or "image only" never disposes them (a running conversion would be cancelled).
 - `LayersTab` and `PrintTab` take a nullable `selection`: null means single pane (bottom sheet for layers, sizes not tappable), non-null means the image is on screen and shows what is selected.
@@ -53,7 +57,7 @@ Flutter, Android-only app (`se.codedbykay.imageinfo`) that displays image metada
 ## Testing
 Run the suite as one `flutter test` (about 10 s; it runs files in parallel itself). Several `flutter test` processes at once share a compiler cache file and can hang.
 
-`test/helpers.dart` builds synthetic PNG and PSD files byte by byte; `test/parsers_test.dart` runs them through `analyzeImage`. `buildTiff` writes any TIFF variant, `foreign_files_test.dart` covers files as other apps write them, and `ui_test.dart` covers screens and recents, `tablet_test.dart` the large-window layouts. Add a fixture builder there when supporting a new structure. Real Krita/Infinite Painter/Photoshop exports and real HEIC photos have not been tested yet.
+`test/helpers.dart` builds synthetic PNG and PSD files byte by byte; `test/parsers_test.dart` runs them through `analyzeImage`. `buildTiff` writes any TIFF variant, `foreign_files_test.dart` covers files as other apps write them, and `ui_test.dart` covers screens and recents, `tablet_test.dart` the large-window layouts, `layers_test.dart` the drawn layer pictures (known pixels). Add a fixture builder there when supporting a new structure. Real Krita/Infinite Painter/Photoshop exports and real HEIC photos have not been tested yet.
 
 ## Not done / ideas
 Bulk conversion (engine is per file; add a multi-file picker and a loop), animated/multi-page conversion, copying EXIF/XMP, CMYK handling, release signing config, PSB/KRA/ORA, Lab/indexed PSD thumbnails, 32-bit PSD layers, an in-app language picker button.

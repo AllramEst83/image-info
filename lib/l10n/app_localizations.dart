@@ -499,6 +499,54 @@ abstract class AppLocalizations {
   /// **'Hide layers in group'**
   String get layerCollapse;
 
+  /// No description provided for @layerEyeHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap the eye to hide or show it. The file is not changed.'**
+  String get layerEyeHint;
+
+  /// No description provided for @layerHide.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide layer'**
+  String get layerHide;
+
+  /// No description provided for @layerShow.
+  ///
+  /// In en, this message translates to:
+  /// **'Show layer'**
+  String get layerShow;
+
+  /// No description provided for @layersAsSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Show as saved'**
+  String get layersAsSaved;
+
+  /// No description provided for @layersApproximate.
+  ///
+  /// In en, this message translates to:
+  /// **'This preview is approximate: the file uses effects, adjustments or blend modes that cannot be shown exactly.'**
+  String get layersApproximate;
+
+  /// No description provided for @layersPreviewFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The layers in this file could not be drawn, so they cannot be hidden here.'**
+  String get layersPreviewFailed;
+
+  /// No description provided for @layoutAbove.
+  ///
+  /// In en, this message translates to:
+  /// **'Put the image above'**
+  String get layoutAbove;
+
+  /// No description provided for @layoutBeside.
+  ///
+  /// In en, this message translates to:
+  /// **'Put the image beside'**
+  String get layoutBeside;
+
   /// No description provided for @printTapHint.
   ///
   /// In en, this message translates to:

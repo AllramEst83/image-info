@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -8,6 +9,7 @@ import '../../l10n/labels.dart';
 import '../../metadata/metadata_service.dart';
 import '../../metadata/model.dart';
 import '../../settings/settings.dart';
+import '../layer_composer.dart';
 import '../layout.dart';
 import '../open_image.dart';
 import '../widgets/entry_text.dart';
@@ -98,6 +100,7 @@ class _ReportViewState extends ConsumerState<ReportView> with SingleTickerProvid
   ];
   late final _controller = TabController(length: _tabs.length, vsync: this)..addListener(() => setState(() {}));
   final _selection = ViewerSelection();
+  late final _composer = LayerComposer(report);
   final _viewer = ViewerController();
   // Keeps the tabs alive (a running conversion, for one) when rotating moves them elsewhere.
   final _pagesKey = GlobalKey();
@@ -107,6 +110,7 @@ class _ReportViewState extends ConsumerState<ReportView> with SingleTickerProvid
   void dispose() {
     _controller.dispose();
     _selection.dispose();
+    _composer.dispose();
     super.dispose();
   }
 
@@ -138,13 +142,30 @@ class _ReportViewState extends ConsumerState<ReportView> with SingleTickerProvid
         _Tab.convert => Icons.swap_horiz,
       };
 
+  /// The user's choice of arrangement, remembered separately for an upright and a wide window.
+  String _layoutKey(Size s) => s.width > s.height ? 'layout_wide' : 'layout_upright';
+
+  PaneLayout _layout(Size s) {
+    final auto = PaneLayout.forSize(s);
+    if (!PaneLayout.canSwitch(s)) return auto;
+    final saved = ref.read(prefsProvider).getString(_layoutKey(s));
+    return PaneLayout.values.firstWhere((v) => v.name == saved && v != PaneLayout.single, orElse: () => auto);
+  }
+
+  void _switchLayout(Size s) {
+    final next = _layout(s) == PaneLayout.stacked ? PaneLayout.sideBySide : PaneLayout.stacked;
+    ref.read(prefsProvider).setString(_layoutKey(s), next.name);
+    setState(() {});
+  }
+
   void _toggleImageOnly() => setState(() => _imageOnly = !_imageOnly);
 
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final s = ref.watch(settingsProvider);
-    final layout = PaneLayout.of(context);
+    final size = MediaQuery.sizeOf(context);
+    final layout = _layout(size);
     final wide = layout != PaneLayout.single;
     final selection = wide ? _selection : null;
 
@@ -156,7 +177,7 @@ class _ReportViewState extends ConsumerState<ReportView> with SingleTickerProvid
               showPreview: !wide,
               onShowPrint: () => _controller.animateTo(_tabs.indexOf(_Tab.print))),
           _Tab.metadata => MetadataTab(report: report),
-          _Tab.layers => LayersTab(report: report, selection: selection),
+          _Tab.layers => LayersTab(report: report, selection: selection, composer: wide ? _composer : null),
           _Tab.print => PrintTab(report: report, selection: selection),
           _Tab.convert => ConvertTab(report: report),
         }
@@ -166,6 +187,13 @@ class _ReportViewState extends ConsumerState<ReportView> with SingleTickerProvid
       appBar: AppBar(
         title: Text(report.name, maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
+          if (wide && !_imageOnly && PaneLayout.canSwitch(size))
+            IconButton(
+              tooltip: layout == PaneLayout.stacked ? l.layoutBeside : l.layoutAbove,
+              // Shows the arrangement it switches to.
+              icon: Icon(layout == PaneLayout.stacked ? Icons.vertical_split_outlined : Icons.horizontal_split_outlined),
+              onPressed: () => _switchLayout(size),
+            ),
           if (wide)
             IconButton(
               tooltip: l.openImage,
@@ -231,7 +259,7 @@ class _ReportViewState extends ConsumerState<ReportView> with SingleTickerProvid
       onChanged: (v) => prefs.setDouble(key, v),
       firstOnly: _imageOnly,
       first: ListenableBuilder(
-        listenable: _selection,
+        listenable: Listenable.merge([_selection, _composer]),
         // In the middle of the screen there is no navigation bar to stay clear of.
         builder: (context, _) => MediaQuery.removePadding(
           context: context,
@@ -243,6 +271,10 @@ class _ReportViewState extends ConsumerState<ReportView> with SingleTickerProvid
             layer: active == _Tab.layers ? _selection.layer : null,
             print: active == _Tab.print ? _selection.print : null,
             units: ref.watch(settingsProvider).units,
+            // Like the marks, hidden layers belong to the Layers tab: printing and converting
+            // use the picture as it is saved.
+            composed: active == _Tab.layers ? _composer.image : null,
+            busy: active == _Tab.layers && _composer.loading,
             onClear: () => active == _Tab.layers ? _selection.layer = null : _selection.print = null,
             expanded: _imageOnly,
             onToggleExpanded: _toggleImageOnly,
@@ -250,18 +282,31 @@ class _ReportViewState extends ConsumerState<ReportView> with SingleTickerProvid
         ),
       ),
       second: Column(children: [
-        TabBar(
-          controller: _controller,
-          isScrollable: scroll,
-          tabAlignment: scroll ? TabAlignment.start : null,
-          labelPadding: scroll ? null : const EdgeInsets.symmetric(horizontal: 2),
-          tabs: [
-            for (final t in _tabs)
-              Tab(icon: Icon(_icon(t)), child: Text(_title(l, t), maxLines: 1, softWrap: false, overflow: TextOverflow.fade)),
-          ],
+        _tolerant(
+          context,
+          enabled: !scroll,
+          child: TabBar(
+            controller: _controller,
+            isScrollable: scroll,
+            tabAlignment: scroll ? TabAlignment.start : null,
+            labelPadding: scroll ? null : const EdgeInsets.symmetric(horizontal: 2),
+            tabs: [
+              for (final t in _tabs)
+                Tab(icon: Icon(_icon(t)), child: Text(_title(l, t), maxLines: 1, softWrap: false, overflow: TextOverflow.fade)),
+            ],
+          ),
         ),
         Expanded(child: pages),
       ]),
     );
   }
+
+  /// Android drops a tap once the finger has slid 8 dp, which is easily done on a large tablet.
+  /// These tabs don't scroll, so there is nothing a longer slide could mean instead.
+  Widget _tolerant(BuildContext context, {required bool enabled, required Widget child}) => MediaQuery(
+        data: enabled
+            ? MediaQuery.of(context).copyWith(gestureSettings: const DeviceGestureSettings(touchSlop: 32))
+            : MediaQuery.of(context),
+        child: child,
+      );
 }

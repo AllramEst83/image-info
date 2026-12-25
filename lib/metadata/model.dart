@@ -40,6 +40,12 @@ class ChannelRef {
   final int length;
 }
 
+/// A layer's painted mask: where it lies and what counts outside of it (0 hides, 255 shows).
+class LayerMask {
+  const LayerMask(this.left, this.top, this.right, this.bottom, this.outside);
+  final int left, top, right, bottom, outside;
+}
+
 class LayerNode {
   LayerNode({
     required this.index,
@@ -55,6 +61,8 @@ class LayerNode {
     this.clipping = false,
     this.fillOpacity,
     this.hasMask = false,
+    this.mask,
+    this.inexact = false,
     this.transparencyLocked = false,
     this.open = true,
     this.channels = const [],
@@ -72,6 +80,12 @@ class LayerNode {
   final bool clipping;
   final int? fillOpacity; // 0-255
   final bool hasMask;
+
+  /// Null when there is no painted mask, or it is switched off.
+  final LayerMask? mask;
+
+  /// Has effects or a vector mask, which only the app that made it can draw.
+  final bool inexact;
   final bool transparencyLocked;
   final bool open;
   final List<ChannelRef> channels;

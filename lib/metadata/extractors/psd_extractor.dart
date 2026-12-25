@@ -77,6 +77,7 @@ class _Raw {
   String? uniName;
   int divider = 0;
   int? fillOpacity;
+  LayerMask? mask;
   final keys = <String>{};
 }
 
@@ -249,7 +250,13 @@ bool _isSignature(Uint8List b, int p) =>
     final extraEnd = r.pos + extraLen;
     final maskLen = r.u32();
     l.hasMask = maskLen > 0;
-    r.skip(maskLen);
+    final maskEnd = r.pos + maskLen;
+    if (maskLen >= 18) {
+      final t = r.i32(), lf = r.i32(), bt = r.i32(), rt = r.i32();
+      final outside = r.u8();
+      if (r.u8() & 2 == 0) l.mask = LayerMask(lf, t, rt, bt, outside); // bit 1: switched off
+    }
+    r.pos = maskEnd;
     r.skip(r.u32()); // blending ranges
     final nameLen = r.u8();
     l.name = r.latin1String(nameLen);
@@ -323,6 +330,8 @@ LayerNode _node(_Raw l, int index, LayerKind kind, {List<LayerNode>? children}) 
       clipping: l.clipping,
       fillOpacity: l.fillOpacity,
       hasMask: l.hasMask || l.keys.contains('vmsk') || l.keys.contains('vsms'),
+      mask: l.mask,
+      inexact: const ['vmsk', 'vsms', 'lfx2', 'lfxs', 'lmfx', 'lrFX'].any(l.keys.contains),
       transparencyLocked: l.flags & 1 != 0,
       open: l.divider != 2,
       channels: l.channels,

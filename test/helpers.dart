@@ -29,12 +29,20 @@ Uint8List buildPng({int w = 64, int h = 32}) {
 }
 
 class TestLayer {
-  TestLayer(this.name, this.l, this.t, this.r, this.b, this.rgb, {this.divider = 0, this.uni});
+  TestLayer(this.name, this.l, this.t, this.r, this.b, this.rgb,
+      {this.divider = 0, this.uni, this.blend = 'norm', this.opacity = 255, this.alpha = 255, this.hidden = false,
+      this.clip = false, this.mask});
   final String name;
   final int l, t, r, b;
   final List<int> rgb;
   final int divider; // lsct type
   final String? uni;
+  final String blend;
+  final int opacity, alpha;
+  final bool hidden, clip;
+
+  /// left, top, right, bottom, value inside, value outside
+  final List<int>? mask;
 }
 
 /// 8-bit RGB PSD, raw compression, 3 colour channels + alpha per layer.
@@ -52,17 +60,26 @@ Uint8List buildPsd(int w, int h, List<TestLayer> layers, {List<int> bg = const [
   for (final l in layers) {
     final lw = l.r - l.l, lh = l.b - l.t;
     final chLen = lw * lh > 0 ? 2 + lw * lh : 2;
-    recs..i32(l.t)..i32(l.l)..i32(l.b)..i32(l.r)..u16(4);
+    final m = l.mask, mArea = m == null ? 0 : (m[2] - m[0]) * (m[3] - m[1]);
+    recs..i32(l.t)..i32(l.l)..i32(l.b)..i32(l.r)..u16(m == null ? 4 : 5);
     for (final id in [0, 1, 2, -1]) {
       recs..u16(id & 0xFFFF)..u32(chLen);
     }
-    recs..str('8BIM')..str('norm')..u8(255)..u8(0)..u8(0)..u8(0);
-    final extra = W()..u32(0)..u32(0);
+    if (m != null) recs..u16(-2 & 0xFFFF)..u32(2 + mArea);
+    recs..str('8BIM')..str(l.divider == 0 ? l.blend : 'norm')..u8(l.opacity)..u8(l.clip ? 1 : 0)..u8(l.hidden ? 2 : 0)..u8(0);
+    final extra = W();
+    if (m == null) {
+      extra.u32(0);
+    } else {
+      extra..u32(20)..i32(m[1])..i32(m[0])..i32(m[3])..i32(m[2])..u8(m[5])..u8(0)..u16(0);
+    }
+    extra.u32(0);
     final nm = latin1.encode(l.name.length > 31 ? l.name.substring(0, 31) : l.name);
     extra.u8(nm.length).raw(nm);
     extra.zeros((4 - ((1 + nm.length) % 4)) % 4);
     if (l.divider != 0) {
-      extra..str('8BIM')..str('lsct')..u32(4)..u32(l.divider);
+      final own = l.divider == 3 ? 'norm' : (l.blend == 'norm' ? 'pass' : l.blend);
+      extra..str('8BIM')..str('lsct')..u32(12)..u32(l.divider)..str('8BIM')..str(own);
     }
     if (l.uni != null) {
       final u = W()..u32(l.uni!.length);
@@ -76,10 +93,11 @@ Uint8List buildPsd(int w, int h, List<TestLayer> layers, {List<int> bg = const [
     for (final id in [0, 1, 2, -1]) {
       data.u16(0);
       if (lw * lh > 0) {
-        final v = id == -1 ? 255 : l.rgb[id];
+        final v = id == -1 ? l.alpha : l.rgb[id];
         data.raw(List.filled(lw * lh, v));
       }
     }
+    if (m != null) data..u16(0)..raw(List.filled(mArea, m[4]));
   }
   final info = W()..u16(layers.length)..raw(recs.bytes())..raw(data.bytes());
   if (info.length.isOdd) info.u8(0);

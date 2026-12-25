@@ -14,7 +14,7 @@ PSD layer trees with thumbnails, and which print sizes the image is good (or not
 - **Layers** (PSD): group tree, per-layer thumbnails, blend mode, opacity, visibility, bounds
 - **Print**: effective DPI and rating per paper size (ISO, US, photo), fill/fit modes, custom size
 - **Convert**: lossless conversion between PNG, TIFF, PSD, WebP, BMP and GIF (sources also JPEG and HEIC). Every result is read back from storage and compared pixel by pixel; if the visible pixels are not identical the file is discarded. Files that cannot be read exactly (damaged, unusual variants, PSD without a merged image) are refused with an explanation. Save to `Pictures/Image Info` (PSD to `Download/Image Info`), share, or inspect the result. One file at a time
-- **Tablets and large windows**: the image stays visible beside the details (landscape) or above them (portrait), with a divider you can drag. Zoom by pinch, double-tap, buttons or `Ctrl` `+`/`-`/`0`. Tap a layer to see where it is on the image; tap a paper size to see the crop or borders. `Ctrl+O` opens a file, `Ctrl+F` shows only the image
+- **Tablets and large windows**: the image stays visible beside the details (landscape) or above them (portrait), with a divider you can drag and a button to switch between the two. Zoom by pinch, double-tap, buttons or `Ctrl` `+`/`-`/`0`. Tap a layer to see where it is on the image, tap its eye to hide or show it (the file is not changed); tap a paper size to see the crop or borders. `Ctrl+O` opens a file, `Ctrl+F` shows only the image
 - **Settings**: centimeters (default) or inches, DPI thresholds, paper sets, theme/dynamic color, raw tags, recent files
 - Opens files from the picker or via "Open with" / Share from other apps
 

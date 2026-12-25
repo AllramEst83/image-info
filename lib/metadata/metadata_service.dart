@@ -10,6 +10,7 @@ import '../core/worker.dart';
 import 'extractors/jpeg_extractor.dart';
 import 'extractors/png_extractor.dart';
 import 'extractors/psd_extractor.dart';
+import 'extractors/psd_layers.dart';
 import 'extractors/simple_extractors.dart';
 import 'extractors/tiff_extractor.dart';
 import 'model.dart';
@@ -205,6 +206,13 @@ Worker<Map<int, Uint8List>> loadLayerThumbnails(String path, List<LayerNode> lay
   walk(layers);
   return _thumbnailWorker(path, flat, depth, mode);
 }
+
+/// Reads the pixels of all layers for the preview, in a background isolate.
+Worker<LayerPixelSet> loadLayerPixels(ImageReport r) =>
+    _pixelWorker(r.path, r.layers, r.width!, r.height!, r.psdDepth!, r.psdMode!);
+
+Worker<LayerPixelSet> _pixelWorker(String path, List<LayerNode> layers, int w, int h, int depth, int mode) =>
+    Worker(() => renderLayerPixels(path, layers, w, h, depth, mode));
 
 // Separate function: the isolate should only receive these four values.
 Worker<Map<int, Uint8List>> _thumbnailWorker(String path, List<LayerNode> flat, int depth, int mode) =>
